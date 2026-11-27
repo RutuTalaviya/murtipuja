@@ -148,7 +148,7 @@ export default function VideoReelsCarousel({ videos = [] }) {
               aria-label="Previous Reel"
               className={`w-11 h-11 rounded-none border-2 border-black flex items-center justify-center text-base font-extrabold transition-colors ${
                 canScrollLeft
-                  ? "bg-white text-black hover:bg-black hover:text-white cursor-pointer active:scale-95"
+                  ? "bg-white text-black hover:bg-gold hover:text-black cursor-pointer active:scale-95"
                   : "bg-neutral-100 text-neutral-300 cursor-not-allowed opacity-50"
               }`}
             >
@@ -178,7 +178,7 @@ export default function VideoReelsCarousel({ videos = [] }) {
             <button
               onClick={() => scroll("left")}
               aria-label="Scroll Left"
-              className="absolute -left-3 sm:-left-5 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-none bg-white border-2 border-black text-black flex items-center justify-center text-lg font-extrabold shadow-lg hover:bg-black hover:text-white transition-all cursor-pointer hidden md:flex"
+              className="absolute -left-3 sm:-left-5 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-none bg-white border-2 border-black text-black flex items-center justify-center text-lg font-extrabold shadow-lg hover:bg-gold hover:text-black transition-all cursor-pointer hidden md:flex"
             >
               ←
             </button>
