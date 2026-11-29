@@ -139,19 +139,25 @@ export default function CartDrawer() {
                       </button>
                     </div>
                   )}
- 
+
                   {/* Product Thumbnail */}
                   <div className="relative w-20 h-20 bg-neutral-100 rounded-none overflow-hidden flex-shrink-0 border border-neutral-200">
-                    {item.product?.images?.[0]?.url && (
-                      <ImageWithSkeleton
-                        src={item.product.images[0].url}
-                        alt={item.product.title}
-                        fill
-                        className="object-cover"
-                      />
-                    )}
+                    {(() => {
+                      const matchedVariant = item.product?.variants?.find((v) => v.sku === item.variantSku);
+                      const displayImg = item.variantImage || matchedVariant?.image || matchedVariant?.images?.[0]?.url || item.product?.images?.[0]?.url;
+                      return displayImg ? (
+                        <ImageWithSkeleton
+                          src={displayImg}
+                          alt={item.product?.title || "Product"}
+                          fill
+                          className="object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-sm">🛍️</div>
+                      );
+                    })()}
                   </div>
- 
+
                   {/* Product Info */}
                   <div className="flex-1 min-w-0 flex flex-col justify-between">
                     <div>
@@ -169,9 +175,17 @@ export default function CartDrawer() {
                         </button>
                       </div>
                       <p className="text-[10px] text-neutral-400 font-semibold uppercase tracking-wider">SKU: {item.variantSku}</p>
-                      <span className="inline-block bg-neutral-100 border border-neutral-200 px-2 py-0.5 rounded-none text-[8.5px] font-extrabold text-neutral-600 mt-1 uppercase tracking-wider">
-                        {item.size} / {item.finish}
-                      </span>
+                      {(() => {
+                        const matchedVariant = item.product?.variants?.find((v) => v.sku === item.variantSku);
+                        const size = item.size || matchedVariant?.size || "";
+                        const finish = item.finish || matchedVariant?.finish || "";
+                        if (!size && !finish) return null;
+                        return (
+                          <span className="inline-block bg-neutral-100 border border-neutral-200 px-2 py-0.5 rounded-none text-[8.5px] font-extrabold text-neutral-600 mt-1 uppercase tracking-wider">
+                            {size && finish ? `${size} / ${finish}` : (size || finish)}
+                          </span>
+                        );
+                      })()}
                     </div>
  
                     {/* Modifiers & Price */}

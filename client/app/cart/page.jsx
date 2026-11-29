@@ -83,19 +83,39 @@ export default function CartPage() {
               )}
  
               <div className="relative w-20 h-20 rounded-none overflow-hidden bg-neutral-100 border border-neutral-200 flex-shrink-0">
-                {item.product?.images?.[0]?.url && (
-                  <ImageWithSkeleton
-                    src={item.product.images[0].url}
-                    alt={item.product.title}
-                    fill
-                    className="object-cover"
-                  />
-                )}
+                {(() => {
+                  const matchedVariant = item.product?.variants?.find((v) => v.sku === item.variantSku);
+                  const displayImg = item.variantImage || matchedVariant?.image || matchedVariant?.images?.[0]?.url || item.product?.images?.[0]?.url;
+                  return displayImg ? (
+                    <ImageWithSkeleton
+                      src={displayImg}
+                      alt={item.product?.title || "Product"}
+                      fill
+                      className="object-cover"
+                    />
+                  ) : (
+                    <div className="w-full h-full flex items-center justify-center text-sm">🛍️</div>
+                  );
+                })()}
               </div>
  
               <div className="flex-1">
                 <p className="font-display font-extrabold uppercase text-black text-xs md:text-sm tracking-wider">{item.product?.title}</p>
-                <p className="text-[10px] text-neutral-400 font-semibold uppercase tracking-wider mb-2">{item.variantSku}</p>
+                {(() => {
+                  const matchedVariant = item.product?.variants?.find((v) => v.sku === item.variantSku);
+                  const size = item.size || matchedVariant?.size || "";
+                  const finish = item.finish || matchedVariant?.finish || "";
+                  return (
+                    <div className="flex flex-wrap items-center gap-2 mb-2">
+                      <span className="text-[10px] text-neutral-400 font-semibold uppercase tracking-wider">{item.variantSku}</span>
+                      {(size || finish) && (
+                        <span className="inline-block bg-neutral-100 border border-neutral-200 px-2 py-0.5 rounded-none text-[9.5px] font-extrabold text-neutral-700 uppercase tracking-wider">
+                          {size && finish ? `${size} / ${finish}` : (size || finish)}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
  
                 <div className="flex items-center gap-3">
                   <div className="flex items-center border-2 border-black rounded-none overflow-hidden bg-white">

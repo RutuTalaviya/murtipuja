@@ -29,6 +29,22 @@ async function sendCartResponse(cart, couponCode, offerId, res) {
   }
 
   const cartObj = populated.toObject();
+  cartObj.items = (cartObj.items || []).map((item) => {
+    const matchedVariant = item.product?.variants?.find((v) => v.sku === item.variantSku);
+    const size = item.size || matchedVariant?.size || "";
+    const finish = item.finish || matchedVariant?.finish || "";
+    const variantImage =
+      matchedVariant?.image ||
+      matchedVariant?.images?.[0]?.url ||
+      item.product?.images?.[0]?.url ||
+      "";
+    return {
+      ...item,
+      size,
+      finish,
+      variantImage,
+    };
+  });
   cartObj.calculations = calculations;
   return res.status(200).json(cartObj);
 }
@@ -92,6 +108,8 @@ async function addToCart(req, res, next) {
         variantSku,
         quantity,
         priceAtAdd,
+        size: variant.size,
+        finish: variant.finish,
       });
     }
 

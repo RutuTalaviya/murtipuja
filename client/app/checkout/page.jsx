@@ -1057,21 +1057,40 @@ export default function CheckoutPage() {
 
             {/* Cart Items List */}
             <div className="max-h-60 overflow-y-auto divide-y-2 divide-neutral-100 pr-2 mb-6">
-              {cart.items.map((item) => (
-                <div key={item._id} className="flex gap-4 py-3 first:pt-0 last:pb-0">
-                  <div className="relative w-12 h-12 bg-neutral-100 rounded-none overflow-hidden flex-shrink-0 border border-neutral-200">
-                    {item.product?.images?.[0]?.url && (
-                      <ImageWithSkeleton src={item.product.images[0].url} alt={item.product.title} fill className="object-cover" />
-                    )}
+              {cart.items.map((item) => {
+                const matchedVariant = item.product?.variants?.find((v) => v.sku === item.variantSku);
+                const size = item.size || matchedVariant?.size || "";
+                const finish = item.finish || matchedVariant?.finish || "";
+                const displayImage = item.variantImage || matchedVariant?.image || matchedVariant?.images?.[0]?.url || item.product?.images?.[0]?.url;
+
+                return (
+                  <div key={item._id} className="flex gap-4 py-3 first:pt-0 last:pb-0">
+                    <div className="relative w-12 h-12 bg-neutral-100 rounded-none overflow-hidden flex-shrink-0 border border-neutral-200">
+                      {displayImage ? (
+                        <ImageWithSkeleton src={displayImage} alt={item.product?.title || "Product"} fill className="object-cover" />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-xs">🛍️</div>
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-bold text-black uppercase tracking-wider truncate font-display">{item.product?.title}</p>
+                      {(size || finish) ? (
+                        <p className="text-[9.5px] text-neutral-500 font-semibold uppercase tracking-wider truncate">
+                          {size && <span>Size: <strong className="text-black font-extrabold">{size}</strong></span>}
+                          {size && finish && <span className="mx-1 text-neutral-300">|</span>}
+                          {finish && <span>Finish: <strong className="text-black font-extrabold">{finish}</strong></span>}
+                        </p>
+                      ) : item.variantSku ? (
+                        <p className="text-[9.5px] text-neutral-400 font-semibold uppercase tracking-wider truncate">
+                          SKU: {item.variantSku}
+                        </p>
+                      ) : null}
+                      <p className="text-[9.5px] text-neutral-500 font-semibold uppercase tracking-wider mt-0.5">Qty: {item.quantity}</p>
+                    </div>
+                    <p className="text-xs font-extrabold text-black">₹{item.priceAtAdd * item.quantity}</p>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-bold text-black uppercase tracking-wider truncate font-display">{item.product?.title}</p>
-                    <p className="text-[9.5px] text-neutral-400 font-semibold uppercase tracking-wider truncate">Size: {item.size} | Finish: {item.finish}</p>
-                    <p className="text-[9.5px] text-neutral-500 font-semibold uppercase tracking-wider mt-0.5">Qty: {item.quantity}</p>
-                  </div>
-                  <p className="text-xs font-extrabold text-black">₹{item.priceAtAdd * item.quantity}</p>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Coupon Code Form & Available Offers */}

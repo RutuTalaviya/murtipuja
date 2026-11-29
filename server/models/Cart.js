@@ -6,6 +6,8 @@ const cartItemSchema = new mongoose.Schema(
     variantSku: { type: String, required: true },
     quantity: { type: Number, required: true, min: 1, default: 1 },
     priceAtAdd: { type: Number, required: true },
+    size: { type: String },
+    finish: { type: String },
   },
   { _id: true }
 );
