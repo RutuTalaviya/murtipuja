@@ -1065,15 +1065,43 @@ export default function CheckoutPage() {
 
                 return (
                   <div key={item._id} className="flex gap-4 py-3 first:pt-0 last:pb-0">
-                    <div className="relative w-12 h-12 bg-neutral-100 rounded-none overflow-hidden flex-shrink-0 border border-neutral-200">
-                      {displayImage ? (
-                        <ImageWithSkeleton src={displayImage} alt={item.product?.title || "Product"} fill className="object-cover" />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-xs">🛍️</div>
-                      )}
-                    </div>
+                    {item.product?.slug ? (
+                      <Link
+                        href={`/products/${item.product.slug}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="relative w-12 h-12 bg-neutral-100 rounded-none overflow-hidden flex-shrink-0 border border-neutral-200 block hover:opacity-85 transition-opacity cursor-pointer"
+                        title="View product in new tab"
+                      >
+                        {displayImage ? (
+                          <ImageWithSkeleton src={displayImage} alt={item.product?.title || "Product"} fill className="object-cover" />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-xs">🛍️</div>
+                        )}
+                      </Link>
+                    ) : (
+                      <div className="relative w-12 h-12 bg-neutral-100 rounded-none overflow-hidden flex-shrink-0 border border-neutral-200">
+                        {displayImage ? (
+                          <ImageWithSkeleton src={displayImage} alt={item.product?.title || "Product"} fill className="object-cover" />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-xs">🛍️</div>
+                        )}
+                      </div>
+                    )}
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-black uppercase tracking-wider truncate font-display">{item.product?.title}</p>
+                      {item.product?.slug ? (
+                        <Link
+                          href={`/products/${item.product.slug}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs font-bold text-black hover:text-gold uppercase tracking-wider truncate font-display block transition-colors cursor-pointer"
+                          title="View product in new tab"
+                        >
+                          {item.product?.title}
+                        </Link>
+                      ) : (
+                        <p className="text-xs font-bold text-black uppercase tracking-wider truncate font-display">{item.product?.title}</p>
+                      )}
                       {(size || finish) ? (
                         <p className="text-[9.5px] text-neutral-500 font-semibold uppercase tracking-wider truncate">
                           {size && <span>Size: <strong className="text-black font-extrabold">{size}</strong></span>}

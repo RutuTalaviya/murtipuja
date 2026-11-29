@@ -141,30 +141,65 @@ export default function CartDrawer() {
                   )}
 
                   {/* Product Thumbnail */}
-                  <div className="relative w-20 h-20 bg-neutral-100 rounded-none overflow-hidden flex-shrink-0 border border-neutral-200">
-                    {(() => {
-                      const matchedVariant = item.product?.variants?.find((v) => v.sku === item.variantSku);
-                      const displayImg = item.variantImage || matchedVariant?.image || matchedVariant?.images?.[0]?.url || item.product?.images?.[0]?.url;
-                      return displayImg ? (
-                        <ImageWithSkeleton
-                          src={displayImg}
-                          alt={item.product?.title || "Product"}
-                          fill
-                          className="object-cover"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-sm">🛍️</div>
-                      );
-                    })()}
-                  </div>
+                  {item.product?.slug ? (
+                    <Link
+                      href={`/products/${item.product.slug}`}
+                      onClick={() => setCartDrawerOpen(false)}
+                      className="relative w-20 h-20 bg-neutral-100 rounded-none overflow-hidden flex-shrink-0 border border-neutral-200 block hover:opacity-85 transition-opacity cursor-pointer"
+                      title={item.product?.title || "View Product"}
+                    >
+                      {(() => {
+                        const matchedVariant = item.product?.variants?.find((v) => v.sku === item.variantSku);
+                        const displayImg = item.variantImage || matchedVariant?.image || matchedVariant?.images?.[0]?.url || item.product?.images?.[0]?.url;
+                        return displayImg ? (
+                          <ImageWithSkeleton
+                            src={displayImg}
+                            alt={item.product?.title || "Product"}
+                            fill
+                            className="object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-sm">🛍️</div>
+                        );
+                      })()}
+                    </Link>
+                  ) : (
+                    <div className="relative w-20 h-20 bg-neutral-100 rounded-none overflow-hidden flex-shrink-0 border border-neutral-200">
+                      {(() => {
+                        const matchedVariant = item.product?.variants?.find((v) => v.sku === item.variantSku);
+                        const displayImg = item.variantImage || matchedVariant?.image || matchedVariant?.images?.[0]?.url || item.product?.images?.[0]?.url;
+                        return displayImg ? (
+                          <ImageWithSkeleton
+                            src={displayImg}
+                            alt={item.product?.title || "Product"}
+                            fill
+                            className="object-cover"
+                          />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-sm">🛍️</div>
+                        );
+                      })()}
+                    </div>
+                  )}
 
                   {/* Product Info */}
                   <div className="flex-1 min-w-0 flex flex-col justify-between">
                     <div>
                       <div className="flex justify-between items-start gap-2">
-                        <h4 className="text-xs font-extrabold text-black uppercase tracking-wider truncate font-display">
-                          {item.product?.title}
-                        </h4>
+                        {item.product?.slug ? (
+                          <Link
+                            href={`/products/${item.product.slug}`}
+                            onClick={() => setCartDrawerOpen(false)}
+                            className="text-xs font-extrabold text-black hover:text-gold uppercase tracking-wider truncate font-display transition-colors cursor-pointer"
+                            title={item.product?.title}
+                          >
+                            {item.product?.title}
+                          </Link>
+                        ) : (
+                          <h4 className="text-xs font-extrabold text-black uppercase tracking-wider truncate font-display">
+                            {item.product?.title}
+                          </h4>
+                        )}
                         <button
                           onClick={() => setConfirmRemoveId(item._id)}
                           className="text-black/40 hover:text-red-600 transition-colors"

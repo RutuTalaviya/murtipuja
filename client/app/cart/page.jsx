@@ -82,25 +82,59 @@ export default function CartPage() {
                 </div>
               )}
  
-              <div className="relative w-20 h-20 rounded-none overflow-hidden bg-neutral-100 border border-neutral-200 flex-shrink-0">
-                {(() => {
-                  const matchedVariant = item.product?.variants?.find((v) => v.sku === item.variantSku);
-                  const displayImg = item.variantImage || matchedVariant?.image || matchedVariant?.images?.[0]?.url || item.product?.images?.[0]?.url;
-                  return displayImg ? (
-                    <ImageWithSkeleton
-                      src={displayImg}
-                      alt={item.product?.title || "Product"}
-                      fill
-                      className="object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-sm">🛍️</div>
-                  );
-                })()}
-              </div>
- 
+              {/* Product Thumbnail */}
+              {item.product?.slug ? (
+                <Link
+                  href={`/products/${item.product.slug}`}
+                  className="relative w-20 h-20 rounded-none overflow-hidden bg-neutral-100 border border-neutral-200 flex-shrink-0 block hover:opacity-85 transition-opacity cursor-pointer"
+                  title={item.product?.title || "View Product"}
+                >
+                  {(() => {
+                    const matchedVariant = item.product?.variants?.find((v) => v.sku === item.variantSku);
+                    const displayImg = item.variantImage || matchedVariant?.image || matchedVariant?.images?.[0]?.url || item.product?.images?.[0]?.url;
+                    return displayImg ? (
+                      <ImageWithSkeleton
+                        src={displayImg}
+                        alt={item.product?.title || "Product"}
+                        fill
+                        className="object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-sm">🛍️</div>
+                    );
+                  })()}
+                </Link>
+              ) : (
+                <div className="relative w-20 h-20 rounded-none overflow-hidden bg-neutral-100 border border-neutral-200 flex-shrink-0">
+                  {(() => {
+                    const matchedVariant = item.product?.variants?.find((v) => v.sku === item.variantSku);
+                    const displayImg = item.variantImage || matchedVariant?.image || matchedVariant?.images?.[0]?.url || item.product?.images?.[0]?.url;
+                    return displayImg ? (
+                      <ImageWithSkeleton
+                        src={displayImg}
+                        alt={item.product?.title || "Product"}
+                        fill
+                        className="object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center text-sm">🛍️</div>
+                    );
+                  })()}
+                </div>
+              )}
+
               <div className="flex-1">
-                <p className="font-display font-extrabold uppercase text-black text-xs md:text-sm tracking-wider">{item.product?.title}</p>
+                {item.product?.slug ? (
+                  <Link
+                    href={`/products/${item.product.slug}`}
+                    className="font-display font-extrabold uppercase text-black hover:text-gold text-xs md:text-sm tracking-wider transition-colors inline-block cursor-pointer"
+                    title={item.product?.title}
+                  >
+                    {item.product?.title}
+                  </Link>
+                ) : (
+                  <p className="font-display font-extrabold uppercase text-black text-xs md:text-sm tracking-wider">{item.product?.title}</p>
+                )}
                 {(() => {
                   const matchedVariant = item.product?.variants?.find((v) => v.sku === item.variantSku);
                   const size = item.size || matchedVariant?.size || "";
