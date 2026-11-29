@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { fetchProductBySlug, fetchProducts, fetchFinishes, fetchVideos } from "@/lib/serverApi";
+import { fetchProductBySlug, fetchProducts, fetchFinishes } from "@/lib/serverApi";
 import { formatImageUrl, getVariantGalleryMedia } from "@/lib/api";
 import AddToCartPanel from "@/components/AddToCartPanel";
 import ProductCard from "@/components/ProductCard";
@@ -109,15 +109,6 @@ export default async function ProductDetailPage({ params }) {
     finishes = await fetchFinishes();
   } catch (err) {
     console.error("Failed to load finishes:", err);
-  }
-
-  // Fetch store videos as fallback for floating reel widget
-  let storeVideos = [];
-  try {
-    const vData = await fetchVideos();
-    storeVideos = vData?.data || [];
-  } catch (err) {
-    console.error("Failed to load store videos:", err);
   }
 
   // Fetch related products dynamically (strictly matching the same category / deity only)
@@ -437,11 +428,13 @@ export default async function ProductDetailPage({ params }) {
 
               <AddToCartPanel product={product} finishes={finishes} />
 
-              {/* Video Reels Row in Right Details Column (matching reference image) */}
-              <ProductSideVideoReels
-                videos={product.videos && product.videos.length > 0 ? product.videos : storeVideos}
-                product={product}
-              />
+              {/* Video Reels Row in Right Details Column: Only shown if product has uploaded videos */}
+              {product.videos && product.videos.length > 0 && (
+                <ProductSideVideoReels
+                  videos={product.videos}
+                  product={product}
+                />
+              )}
 
               {/* Combo Offers Section */}
               {product.comboOffers && product.comboOffers.length > 0 && (
