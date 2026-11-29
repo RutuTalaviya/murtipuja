@@ -2,6 +2,8 @@ const mongoose = require("mongoose");
 
 const addressSchema = new mongoose.Schema(
   {
+    fullName: { type: String },
+    phone: { type: String },
     label: { type: String, default: "Home" },
     addressLine1: { type: String, required: true },
     addressLine2: { type: String },

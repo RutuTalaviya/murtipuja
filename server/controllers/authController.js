@@ -277,7 +277,7 @@ async function getAddresses(req, res, next) {
 async function addAddress(req, res, next) {
   try {
     const user = req.user;
-    const { label, addressLine1, addressLine2, city, state, pincode, isDefault } = req.body;
+    const { fullName, name, phone, label, addressLine1, addressLine2, city, state, pincode, isDefault } = req.body;
 
     if (!addressLine1 || !city || !state || !pincode) {
       return res.status(400).json({ message: "addressLine1, city, state, and pincode are required" });
@@ -293,6 +293,8 @@ async function addAddress(req, res, next) {
     }
 
     const newAddress = {
+      fullName: (fullName || name || user.name || "").trim(),
+      phone: (phone || user.phone || "").trim(),
       label: label || "Home",
       addressLine1: addressLine1.trim(),
       addressLine2: (addressLine2 || "").trim(),
@@ -324,7 +326,7 @@ async function updateAddress(req, res, next) {
   try {
     const user = req.user;
     const addressId = req.params.id;
-    const { label, addressLine1, addressLine2, city, state, pincode, isDefault } = req.body;
+    const { fullName, name, phone, label, addressLine1, addressLine2, city, state, pincode, isDefault } = req.body;
 
     const address = user.addresses.id(addressId);
     if (!address) {
@@ -338,6 +340,8 @@ async function updateAddress(req, res, next) {
       address.isDefault = true;
     }
 
+    if (fullName !== undefined || name !== undefined) address.fullName = (fullName || name || "").trim();
+    if (phone !== undefined) address.phone = phone.trim();
     if (label) address.label = label;
     if (addressLine1) address.addressLine1 = addressLine1.trim();
     if (addressLine2 !== undefined) address.addressLine2 = addressLine2.trim();

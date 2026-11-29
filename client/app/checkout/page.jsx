@@ -8,7 +8,7 @@ import ImageWithSkeleton from "@/components/ImageWithSkeleton";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import ReturnPolicyModal from "@/components/ReturnPolicyModal";
-import api, { sendOtp, verifyOtp, getActiveCoupons, getActiveOffers } from "@/lib/api";
+import api, { sendOtp, verifyOtp, getActiveCoupons, getActiveOffers, addAddress } from "@/lib/api";
 
 const STATES = [
   "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa",
@@ -33,14 +33,18 @@ export default function CheckoutPage() {
     removeSpecialOffer,
     clearCart,
   } = useCart();
-  const { user, login } = useAuth();
+  const { user, login, updateUser } = useAuth();
+
+  // Address Recipient State
+  const [recipientName, setRecipientName] = useState("");
+  const [recipientPhone, setRecipientPhone] = useState("");
 
   // Address State
   const [shippingAddress, setShippingAddress] = useState({
     addressLine1: "",
     addressLine2: "",
     city: "",
-    state: "",
+    state: "Gujarat",
     pincode: "",
     country: "India",
   });
@@ -49,10 +53,17 @@ export default function CheckoutPage() {
     addressLine1: "",
     addressLine2: "",
     city: "",
-    state: "",
+    state: "Gujarat",
     pincode: "",
     country: "India",
   });
+
+  // Saved Addresses State
+  const [selectedAddressId, setSelectedAddressId] = useState("new");
+  const [saveAddressToAccount, setSaveAddressToAccount] = useState(true);
+  const [addressLabel, setAddressLabel] = useState("Home");
+  const [saveAddressLoading, setSaveAddressLoading] = useState(false);
+  const [saveAddressMessage, setSaveAddressMessage] = useState("");
 
   // Auth State for Guest Users
   const [phone, setPhone] = useState("");
@@ -102,20 +113,116 @@ export default function CheckoutPage() {
   // Load user default address if available
   useEffect(() => {
     if (user?.addresses?.length > 0) {
-      const defaultAddr = user.addresses.find(a => a.isDefault) || user.addresses[0];
+      const defaultAddr = user.addresses.find((a) => a.isDefault) || user.addresses[0];
+      setSelectedAddressId(defaultAddr._id);
       setShippingAddress({
         addressLine1: defaultAddr.addressLine1 || "",
         addressLine2: defaultAddr.addressLine2 || "",
         city: defaultAddr.city || "",
-        state: defaultAddr.state || "",
+        state: defaultAddr.state || "Gujarat",
         pincode: defaultAddr.pincode || "",
         country: defaultAddr.country || "India",
       });
-      if (user.phone) {
-        setPhone(user.phone);
-      }
+      setRecipientName(defaultAddr.fullName || user.name || "");
+      setRecipientPhone(defaultAddr.phone || user.phone || "");
+      setAddressLabel(defaultAddr.label || "Home");
+    } else {
+      setSelectedAddressId("new");
+      if (user?.name) setRecipientName(user.name);
+      if (user?.phone) setRecipientPhone(user.phone);
+    }
+    if (user?.phone) {
+      setPhone(user.phone);
     }
   }, [user]);
+
+  function handleSelectSavedAddress(addr) {
+    setSelectedAddressId(addr._id);
+    setShippingAddress({
+      addressLine1: addr.addressLine1 || "",
+      addressLine2: addr.addressLine2 || "",
+      city: addr.city || "",
+      state: addr.state || "Gujarat",
+      pincode: addr.pincode || "",
+      country: addr.country || "India",
+    });
+    setRecipientName(addr.fullName || user?.name || "");
+    setRecipientPhone(addr.phone || user?.phone || "");
+    setAddressLabel(addr.label || "Home");
+    setSaveAddressMessage("");
+  }
+
+  function handleAddNewAddress() {
+    setSelectedAddressId("new");
+    setShippingAddress({
+      addressLine1: "",
+      addressLine2: "",
+      city: "",
+      state: "Gujarat",
+      pincode: "",
+      country: "India",
+    });
+    setRecipientName(user?.name || "");
+    setRecipientPhone(user?.phone || phone || "");
+    setAddressLabel("Home");
+    setSaveAddressToAccount(true);
+    setSaveAddressMessage("");
+  }
+
+  async function handleSaveAddressDirectly() {
+    if (!shippingAddress.addressLine1.trim()) {
+      setSaveAddressMessage("Please enter Address Line 1.");
+      return;
+    }
+    if (!shippingAddress.city.trim()) {
+      setSaveAddressMessage("Please enter City.");
+      return;
+    }
+    if (!shippingAddress.state.trim()) {
+      setSaveAddressMessage("Please select State.");
+      return;
+    }
+    if (!/^\d{6}$/.test(shippingAddress.pincode.trim())) {
+      setSaveAddressMessage("Please enter a valid 6-digit PIN code.");
+      return;
+    }
+
+    if (!user) {
+      setSaveAddressMessage("Please verify your mobile number above first to save your address.");
+      return;
+    }
+
+    setSaveAddressLoading(true);
+    setSaveAddressMessage("");
+    try {
+      const payload = {
+        fullName: (recipientName || user?.name || "Customer").trim(),
+        phone: (recipientPhone || user?.phone || phone || "").trim(),
+        label: addressLabel || "Home",
+        addressLine1: shippingAddress.addressLine1.trim(),
+        addressLine2: (shippingAddress.addressLine2 || "").trim(),
+        city: shippingAddress.city.trim(),
+        state: shippingAddress.state.trim(),
+        pincode: shippingAddress.pincode.trim(),
+        isDefault: !user.addresses || user.addresses.length === 0,
+      };
+      const res = await addAddress(payload);
+      if (res.data?.addresses) {
+        if (updateUser) {
+          updateUser({ addresses: res.data.addresses });
+        }
+        const newlyAdded = res.data.address || res.data.addresses[res.data.addresses.length - 1];
+        if (newlyAdded?._id) {
+          setSelectedAddressId(newlyAdded._id);
+        }
+        setSaveAddressMessage("✓ Address saved to your account successfully!");
+      }
+    } catch (err) {
+      setSaveAddressMessage(err.response?.data?.message || "Failed to save address.");
+    } finally {
+      setSaveAddressLoading(false);
+    }
+  }
 
   if (itemCount === 0 && !checkoutLoading) {
     return (
@@ -188,6 +295,24 @@ export default function CheckoutPage() {
     try {
       const res = await verifyOtp(phone, otp);
       login(res.data.token, res.data.user);
+      if (res.data.user?.addresses?.length > 0) {
+        const defaultAddr = res.data.user.addresses.find((a) => a.isDefault) || res.data.user.addresses[0];
+        setSelectedAddressId(defaultAddr._id);
+        setShippingAddress({
+          addressLine1: defaultAddr.addressLine1 || "",
+          addressLine2: defaultAddr.addressLine2 || "",
+          city: defaultAddr.city || "",
+          state: defaultAddr.state || "Gujarat",
+          pincode: defaultAddr.pincode || "",
+          country: defaultAddr.country || "India",
+        });
+        setRecipientName(defaultAddr.fullName || res.data.user.name || "");
+        setRecipientPhone(defaultAddr.phone || res.data.user.phone || phone);
+        setAddressLabel(defaultAddr.label || "Home");
+      } else {
+        setRecipientName(res.data.user?.name || "");
+        setRecipientPhone(res.data.user?.phone || phone);
+      }
     } catch (err) {
       setAuthError(err.response?.data?.message || "Incorrect OTP. Try again.");
     } finally {
@@ -232,12 +357,48 @@ export default function CheckoutPage() {
     setCheckoutLoading(true);
     setCheckoutError("");
 
-    const billing = sameAsBilling ? shippingAddress : billingAddress;
+    const finalShipping = {
+      ...shippingAddress,
+      fullName: (recipientName || user?.name || "Customer").trim(),
+      name: (recipientName || user?.name || "Customer").trim(),
+      phone: (recipientPhone || user?.phone || phone || "").trim(),
+    };
+    const billing = sameAsBilling
+      ? finalShipping
+      : {
+          ...billingAddress,
+          fullName: (recipientName || user?.name || "Customer").trim(),
+          name: (recipientName || user?.name || "Customer").trim(),
+          phone: (recipientPhone || user?.phone || phone || "").trim(),
+        };
+
+    // Auto-save address to user account if checked
+    if (saveAddressToAccount && user && selectedAddressId === "new") {
+      try {
+        const payload = {
+          fullName: (recipientName || user.name || "Customer").trim(),
+          phone: (recipientPhone || user.phone || phone || "").trim(),
+          label: addressLabel || "Home",
+          addressLine1: shippingAddress.addressLine1.trim(),
+          addressLine2: (shippingAddress.addressLine2 || "").trim(),
+          city: shippingAddress.city.trim(),
+          state: shippingAddress.state.trim(),
+          pincode: shippingAddress.pincode.trim(),
+          isDefault: !user.addresses || user.addresses.length === 0,
+        };
+        const addrRes = await addAddress(payload);
+        if (addrRes.data?.addresses && updateUser) {
+          updateUser({ addresses: addrRes.data.addresses });
+        }
+      } catch (saveErr) {
+        console.warn("Auto-save address notice:", saveErr.message);
+      }
+    }
 
     try {
       // 1. Create order on server and get Razorpay Order ID
       const orderPayload = {
-        shippingAddress,
+        shippingAddress: finalShipping,
         billingAddress: billing,
         couponCode: appliedCouponCode || null,
         offerId: appliedOfferId || null,
@@ -441,99 +602,371 @@ export default function CheckoutPage() {
 
           {/* Step 2: Shipping Address */}
           <div className="bg-white rounded-none p-6 border-2 border-black">
-            <h2 className="font-display text-lg text-black font-extrabold uppercase tracking-wider mb-4 flex items-center gap-2">
-              <span className="w-6 h-6 rounded-none border-2 border-black bg-gold text-black text-xs flex items-center justify-center font-extrabold">2</span>
-              Shipping Address
-            </h2>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-[9.5px] text-neutral-400 font-extrabold uppercase tracking-widest mb-1.5">Address Line 1 *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="House No, Building, Street Name"
-                  value={shippingAddress.addressLine1}
-                  onChange={(e) => setShippingAddress({ ...shippingAddress, addressLine1: e.target.value })}
-                  className="w-full px-4 py-2.5 border-2 border-neutral-200 rounded-none bg-transparent outline-none focus:border-black text-xs font-bold text-black"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[9.5px] text-neutral-400 font-extrabold uppercase tracking-widest mb-1.5">Address Line 2 (Optional)</label>
-                <input
-                  type="text"
-                  placeholder="Apartment, Suite, Landmark"
-                  value={shippingAddress.addressLine2}
-                  onChange={(e) => setShippingAddress({ ...shippingAddress, addressLine2: e.target.value })}
-                  className="w-full px-4 py-2.5 border-2 border-neutral-200 rounded-none bg-transparent outline-none focus:border-black text-xs font-bold text-black"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[9.5px] text-neutral-400 font-extrabold uppercase tracking-widest mb-1.5">City *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="City"
-                    value={shippingAddress.city}
-                    onChange={(e) => setShippingAddress({ ...shippingAddress, city: e.target.value })}
-                    className="w-full px-4 py-2.5 border-2 border-neutral-200 rounded-none bg-transparent outline-none focus:border-black text-xs font-bold text-black"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[9.5px] text-neutral-400 font-extrabold uppercase tracking-widest mb-1.5">State *</label>
-                  <select
-                    required
-                    value={shippingAddress.state}
-                    onChange={(e) => setShippingAddress({ ...shippingAddress, state: e.target.value })}
-                    className="w-full px-4 py-2.5 border-2 border-neutral-200 rounded-none bg-white outline-none focus:border-black text-xs font-bold text-black"
-                  >
-                    <option value="">Select State</option>
-                    {STATES.map((s) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[9.5px] text-neutral-400 font-extrabold uppercase tracking-widest mb-1.5">Pincode *</label>
-                  <input
-                    type="text"
-                    maxLength={6}
-                    required
-                    placeholder="6-digit PIN"
-                    value={shippingAddress.pincode}
-                    onChange={(e) => setShippingAddress({ ...shippingAddress, pincode: e.target.value.replace(/\D/g, "") })}
-                    className="w-full px-4 py-2.5 border-2 border-neutral-200 rounded-none bg-transparent outline-none focus:border-black text-xs font-bold text-black"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-[9.5px] text-neutral-400 font-extrabold uppercase tracking-widest mb-1.5">Country</label>
-                  <input
-                    type="text"
-                    disabled
-                    value="India"
-                    className="w-full px-4 py-2.5 border border-neutral-200 rounded-none bg-neutral-50 text-neutral-400 font-bold text-xs"
-                  />
-                </div>
-              </div>
-
-              {/* Same as billing check */}
-              <label className="flex items-center gap-2 cursor-pointer mt-4 select-none">
-                <input
-                  type="checkbox"
-                  checked={sameAsBilling}
-                  onChange={(e) => setSameAsBilling(e.target.checked)}
-                  className="w-4 h-4 accent-black border-2 border-black rounded-none focus:ring-black"
-                />
-                <span className="text-xs text-neutral-600 font-bold uppercase tracking-wider">Billing address is same as shipping</span>
-              </label>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+              <h2 className="font-display text-lg text-black font-extrabold uppercase tracking-wider flex items-center gap-2">
+                <span className="w-6 h-6 rounded-none border-2 border-black bg-gold text-black text-xs flex items-center justify-center font-extrabold">2</span>
+                Shipping Address
+              </h2>
+              {user && (
+                <Link
+                  href="/account/addresses"
+                  target="_blank"
+                  className="text-[11px] font-bold text-neutral-500 hover:text-black uppercase tracking-wider underline flex items-center gap-1 self-start sm:self-auto"
+                >
+                  Manage Address Book ↗
+                </Link>
+              )}
             </div>
+
+            {/* A. Saved Addresses Selector (shown when user has saved addresses) */}
+            {user?.addresses && user.addresses.length > 0 && (
+              <div className="mb-6 space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] text-neutral-500 font-extrabold uppercase tracking-wider">
+                    Select Delivery Address ({user.addresses.length} Saved):
+                  </p>
+                  {selectedAddressId !== "new" && (
+                    <button
+                      type="button"
+                      onClick={handleAddNewAddress}
+                      className="text-[11px] font-extrabold text-black hover:text-gold uppercase tracking-wider underline cursor-pointer"
+                    >
+                      + Add New Address
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-3">
+                  {user.addresses.map((addr) => {
+                    const isSelected = selectedAddressId === addr._id;
+                    return (
+                      <div
+                        key={addr._id}
+                        onClick={() => handleSelectSavedAddress(addr)}
+                        className={`p-3.5 border-2 transition-all cursor-pointer relative flex flex-col justify-between ${
+                          isSelected
+                            ? "border-black bg-amber-50/50 shadow-sm ring-1 ring-black"
+                            : "border-neutral-200 hover:border-black bg-white"
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between mb-2">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[9.5px] font-black uppercase tracking-widest bg-neutral-100 border border-neutral-300 text-black">
+                              {addr.label === "Home" ? "🏠 Home" : addr.label === "Work" ? "🏢 Office" : "📍 " + (addr.label || "Address")}
+                            </span>
+                            <div className="flex items-center gap-1.5">
+                              {addr.isDefault && (
+                                <span className="text-[9px] font-extrabold text-amber-800 bg-amber-100 px-1.5 py-0.5 uppercase tracking-wider">
+                                  Default
+                                </span>
+                              )}
+                              <div
+                                className={`w-4 h-4 rounded-full border-2 flex items-center justify-center font-bold text-[9px] ${
+                                  isSelected ? "border-black bg-black text-white" : "border-neutral-300"
+                                }`}
+                              >
+                                {isSelected ? "✓" : ""}
+                              </div>
+                            </div>
+                          </div>
+
+                          <p className="text-xs font-black text-black">
+                            {addr.fullName || user.name || "Recipient"}
+                          </p>
+                          <p className="text-[11px] font-mono text-neutral-600 mb-1">
+                            {addr.phone || user.phone || ""}
+                          </p>
+                          <p className="text-[11px] text-neutral-700 font-medium leading-relaxed">
+                            {addr.addressLine1}
+                            {addr.addressLine2 ? `, ${addr.addressLine2}` : ""}, {addr.city}, {addr.state} - {addr.pincode}
+                          </p>
+                        </div>
+
+                        {isSelected && (
+                          <div className="mt-2 pt-2 border-t border-black/10 flex items-center justify-between">
+                            <span className="text-[10px] font-black text-black uppercase tracking-wider flex items-center gap-1">
+                              <span>✓</span> Selected for Delivery
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedAddressId("new");
+                              }}
+                              className="text-[10px] font-bold text-neutral-600 hover:text-black underline uppercase"
+                            >
+                              Edit As New
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {/* Add New Address Option Card */}
+                  <div
+                    onClick={handleAddNewAddress}
+                    className={`p-3.5 border-2 border-dashed transition-all cursor-pointer flex flex-col items-center justify-center text-center min-h-[110px] ${
+                      selectedAddressId === "new"
+                        ? "border-black bg-neutral-50 shadow-sm ring-1 ring-black"
+                        : "border-neutral-300 hover:border-black bg-white"
+                    }`}
+                  >
+                    <span className="w-7 h-7 rounded-full border-2 border-black flex items-center justify-center text-sm font-black mb-1">
+                      +
+                    </span>
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-black">
+                      Deliver to a New Address
+                    </p>
+                    <p className="text-[10px] text-neutral-500 font-medium mt-0.5">
+                      Enter and save a different delivery address
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* B. Address Input Form (shown if entering a new address or user has no saved addresses) */}
+            {(selectedAddressId === "new" || !user?.addresses?.length) ? (
+              <div className="space-y-4 pt-2">
+                {user?.addresses && user.addresses.length > 0 && (
+                  <div className="p-2.5 bg-neutral-100 border border-neutral-300 text-xs font-bold text-black flex items-center justify-between">
+                    <span>📝 Entering New Delivery Address</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const defaultAddr = user.addresses.find((a) => a.isDefault) || user.addresses[0];
+                        handleSelectSavedAddress(defaultAddr);
+                      }}
+                      className="text-[11px] font-bold text-neutral-600 hover:text-black underline uppercase"
+                    >
+                      ← Back to Saved Addresses
+                    </button>
+                  </div>
+                )}
+
+                {/* Recipient Contact Row */}
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[9.5px] text-neutral-400 font-extrabold uppercase tracking-widest mb-1.5">
+                      Recipient Full Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="e.g. Rahul Sharma"
+                      value={recipientName}
+                      onChange={(e) => setRecipientName(e.target.value)}
+                      className="w-full px-4 py-2.5 border-2 border-neutral-200 rounded-none bg-transparent outline-none focus:border-black text-xs font-bold text-black"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[9.5px] text-neutral-400 font-extrabold uppercase tracking-widest mb-1.5">
+                      Delivery Contact Mobile *
+                    </label>
+                    <div className="flex items-center border-2 border-neutral-200 rounded-none bg-white focus-within:border-black">
+                      <span className="px-3 text-black text-xs font-bold border-r-2 border-neutral-200">+91</span>
+                      <input
+                        type="tel"
+                        maxLength={10}
+                        required
+                        placeholder="10-digit mobile number"
+                        value={recipientPhone}
+                        onChange={(e) => setRecipientPhone(e.target.value.replace(/\D/g, ""))}
+                        className="w-full px-3 py-2.5 outline-none bg-transparent text-xs font-bold text-black"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[9.5px] text-neutral-400 font-extrabold uppercase tracking-widest mb-1.5">
+                    Address Line 1 (Flat, House No, Building, Street) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="House No, Apartment, Street Name"
+                    value={shippingAddress.addressLine1}
+                    onChange={(e) => setShippingAddress({ ...shippingAddress, addressLine1: e.target.value })}
+                    className="w-full px-4 py-2.5 border-2 border-neutral-200 rounded-none bg-transparent outline-none focus:border-black text-xs font-bold text-black"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[9.5px] text-neutral-400 font-extrabold uppercase tracking-widest mb-1.5">
+                    Address Line 2 (Area, Landmark - Optional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Near Landmark, Area Colony"
+                    value={shippingAddress.addressLine2}
+                    onChange={(e) => setShippingAddress({ ...shippingAddress, addressLine2: e.target.value })}
+                    className="w-full px-4 py-2.5 border-2 border-neutral-200 rounded-none bg-transparent outline-none focus:border-black text-xs font-bold text-black"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[9.5px] text-neutral-400 font-extrabold uppercase tracking-widest mb-1.5">City *</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="City / Town"
+                      value={shippingAddress.city}
+                      onChange={(e) => setShippingAddress({ ...shippingAddress, city: e.target.value })}
+                      className="w-full px-4 py-2.5 border-2 border-neutral-200 rounded-none bg-transparent outline-none focus:border-black text-xs font-bold text-black"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[9.5px] text-neutral-400 font-extrabold uppercase tracking-widest mb-1.5">State *</label>
+                    <select
+                      required
+                      value={shippingAddress.state}
+                      onChange={(e) => setShippingAddress({ ...shippingAddress, state: e.target.value })}
+                      className="w-full px-4 py-2.5 border-2 border-neutral-200 rounded-none bg-white outline-none focus:border-black text-xs font-bold text-black"
+                    >
+                      <option value="">Select State</option>
+                      {STATES.map((s) => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[9.5px] text-neutral-400 font-extrabold uppercase tracking-widest mb-1.5">Pincode *</label>
+                    <input
+                      type="text"
+                      maxLength={6}
+                      required
+                      placeholder="6-digit PIN"
+                      value={shippingAddress.pincode}
+                      onChange={(e) => setShippingAddress({ ...shippingAddress, pincode: e.target.value.replace(/\D/g, "") })}
+                      className="w-full px-4 py-2.5 border-2 border-neutral-200 rounded-none bg-transparent outline-none focus:border-black text-xs font-bold text-black"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[9.5px] text-neutral-400 font-extrabold uppercase tracking-widest mb-1.5">Country</label>
+                    <input
+                      type="text"
+                      disabled
+                      value="India"
+                      className="w-full px-4 py-2.5 border border-neutral-200 rounded-none bg-neutral-50 text-neutral-400 font-bold text-xs"
+                    />
+                  </div>
+                </div>
+
+                {/* Save Address to Account Controls */}
+                <div className="pt-3 border-t border-neutral-200 space-y-3">
+                  <div>
+                    <label className="block text-[9.5px] text-neutral-500 font-extrabold uppercase tracking-widest mb-2">
+                      Save Address Tag / Label:
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        { id: "Home", label: "🏠 Home" },
+                        { id: "Work", label: "🏢 Office" },
+                        { id: "Other", label: "📍 Other" },
+                      ].map((l) => (
+                        <button
+                          key={l.id}
+                          type="button"
+                          onClick={() => setAddressLabel(l.id)}
+                          className={`px-3.5 py-1.5 border-2 text-xs font-extrabold uppercase tracking-wider transition-all ${
+                            addressLabel === l.id
+                              ? "border-black bg-black text-white"
+                              : "border-neutral-200 bg-white text-neutral-700 hover:border-black"
+                          }`}
+                        >
+                          {l.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-neutral-50 p-3.5 border border-neutral-200">
+                    <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={saveAddressToAccount}
+                        onChange={(e) => setSaveAddressToAccount(e.target.checked)}
+                        className="w-4 h-4 mt-0.5 accent-black border-2 border-black rounded-none cursor-pointer"
+                      />
+                      <div>
+                        <p className="text-xs font-black text-black uppercase tracking-wider">
+                          Save this address to my account
+                        </p>
+                        <p className="text-[10.5px] text-neutral-500 font-medium mt-0.5">
+                          Stores this address in your profile so you can 1-click select it in future orders.
+                        </p>
+                      </div>
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={handleSaveAddressDirectly}
+                      disabled={saveAddressLoading}
+                      className="px-4 py-2 bg-black hover:bg-gold hover:text-black text-white border-2 border-black text-[11px] font-extrabold uppercase tracking-widest transition-all whitespace-nowrap self-start sm:self-auto disabled:opacity-50 cursor-pointer shadow-xs"
+                      title="Save this address right now to your account"
+                    >
+                      {saveAddressLoading ? "Saving..." : "💾 Save Address"}
+                    </button>
+                  </div>
+
+                  {saveAddressMessage && (
+                    <p className={`text-xs font-bold ${saveAddressMessage.startsWith("✓") ? "text-green-700 bg-green-50 p-2 border border-green-200" : "text-red-600 bg-red-50 p-2 border border-red-200"}`}>
+                      {saveAddressMessage}
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              /* Selected Address Summary Bar when a saved address is active */
+              <div className="p-4 bg-neutral-50 border-2 border-neutral-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-2">
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-emerald-800 bg-emerald-100 px-2 py-0.5 border border-emerald-300">
+                      ✓ Active Delivery Address
+                    </span>
+                    <span className="text-[10px] font-bold text-neutral-500 uppercase">
+                      ({addressLabel || "Home"})
+                    </span>
+                  </div>
+                  <p className="text-xs font-black text-black">
+                    {recipientName || user?.name || "Recipient"} · <span className="font-mono font-medium text-neutral-600">{recipientPhone || user?.phone || ""}</span>
+                  </p>
+                  <p className="text-[11px] text-neutral-700 font-medium leading-relaxed mt-0.5">
+                    {shippingAddress.addressLine1}
+                    {shippingAddress.addressLine2 ? `, ${shippingAddress.addressLine2}` : ""}, {shippingAddress.city}, {shippingAddress.state} - {shippingAddress.pincode}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleAddNewAddress}
+                  className="px-3.5 py-1.5 bg-white hover:bg-black hover:text-white border-2 border-black text-xs font-extrabold uppercase tracking-wider transition-colors self-start sm:self-auto whitespace-nowrap"
+                >
+                  Change Address
+                </button>
+              </div>
+            )}
+
+            {/* Same as billing check */}
+            <label className="flex items-center gap-2 cursor-pointer mt-4 select-none pt-2 border-t border-neutral-200">
+              <input
+                type="checkbox"
+                checked={sameAsBilling}
+                onChange={(e) => setSameAsBilling(e.target.checked)}
+                className="w-4 h-4 accent-black border-2 border-black rounded-none focus:ring-black cursor-pointer"
+              />
+              <span className="text-xs text-neutral-600 font-bold uppercase tracking-wider">
+                Billing address is same as shipping
+              </span>
+            </label>
           </div>
 
           {/* Step 3: Billing Address (Conditionally Shown) */}
