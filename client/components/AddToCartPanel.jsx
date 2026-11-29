@@ -222,15 +222,23 @@ export default function AddToCartPanel({ product, finishes }) {
         <span className="text-[10px] uppercase tracking-widest text-neutral-400 font-extrabold">Quantity</span>
         <div className="flex items-center border-2 border-black rounded-none bg-white">
           <button
+            type="button"
+            disabled={quantity <= 1}
             onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-            className="w-9 h-9 hover:bg-neutral-100 text-black text-sm font-bold flex items-center justify-center border-r-2 border-black cursor-pointer"
+            className="w-9 h-9 hover:bg-neutral-100 text-black text-sm font-bold flex items-center justify-center border-r-2 border-black cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+            title={quantity <= 1 ? "Minimum quantity is 1" : "Decrease quantity"}
+            aria-label="Decrease quantity"
           >
             −
           </button>
           <span className="w-10 text-center text-xs font-extrabold text-black">{quantity}</span>
           <button
+            type="button"
+            disabled={Boolean(selectedVariant && quantity >= selectedVariant.stock)}
             onClick={() => setQuantity((q) => Math.min(selectedVariant?.stock || 1, q + 1))}
-            className="w-9 h-9 hover:bg-neutral-100 text-black text-sm font-bold flex items-center justify-center border-l-2 border-black cursor-pointer"
+            className="w-9 h-9 hover:bg-neutral-100 text-black text-sm font-bold flex items-center justify-center border-l-2 border-black cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+            title={selectedVariant && quantity >= selectedVariant.stock ? "Maximum stock reached" : "Increase quantity"}
+            aria-label="Increase quantity"
           >
             +
           </button>

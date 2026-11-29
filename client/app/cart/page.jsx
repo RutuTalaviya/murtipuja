@@ -154,15 +154,21 @@ export default function CartPage() {
                 <div className="flex items-center gap-3">
                   <div className="flex items-center border-2 border-black rounded-none overflow-hidden bg-white">
                     <button
+                      type="button"
+                      disabled={item.quantity <= 1}
                       onClick={() => updateItem(item._id, Math.max(1, item.quantity - 1))}
-                      className="w-7 h-7 hover:bg-neutral-100 text-xs font-bold"
+                      className="w-7 h-7 hover:bg-neutral-100 text-xs font-bold cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                      title={item.quantity <= 1 ? "Minimum quantity is 1" : "Decrease quantity"}
+                      aria-label="Decrease quantity"
                     >
                       −
                     </button>
                     <span className="w-8 text-center text-xs font-bold">{item.quantity}</span>
                     <button
+                      type="button"
                       onClick={() => updateItem(item._id, item.quantity + 1)}
-                      className="w-7 h-7 hover:bg-neutral-100 text-xs font-bold"
+                      className="w-7 h-7 hover:bg-neutral-100 text-xs font-bold cursor-pointer"
+                      aria-label="Increase quantity"
                     >
                       +
                     </button>
