@@ -6,6 +6,7 @@ const path = require("node:path");
 const { generateOtp, hashOtp, compareOtp } = require("../utils/otpService");
 const { sendEmail } = require("../utils/emailService");
 const { checkDelhiveryPincode } = require("../utils/delhivery");
+const { sanitizeTemplateValue } = require("../utils/whatsappService");
 
 test("OTP generation, hashing, and comparison", async () => {
   const otp = generateOtp();
@@ -65,5 +66,11 @@ test("WhatsApp messages do not contain hardcoded localhost URLs", () => {
   const cartCode = fs.readFileSync(path.join(__dirname, "../controllers/cartController.js"), "utf8");
   assert.equal(authCode.includes("http://localhost:3000"), false);
   assert.equal(cartCode.includes("http://localhost:3000"), false);
+});
+
+test("WhatsApp template sanitizer strips newlines and tabs for MSG91", () => {
+  const cleaned = sanitizeTemplateValue("Hi Rutu,\n\nYou added \"Shiva\" to cart.\n\nLink: https://murtipuja.com/cart");
+  assert.equal(/[\r\n\t]/.test(cleaned), false);
+  assert.equal(cleaned, 'Hi Rutu, You added "Shiva" to cart. Link: https://murtipuja.com/cart');
 });
 

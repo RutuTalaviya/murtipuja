@@ -21,6 +21,13 @@ function formatPhone(phone) {
   return cleaned;
 }
 
+function sanitizeTemplateValue(val) {
+  return String(val ?? "")
+    .replace(/[\r\n\t]+/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
 /**
  * Sends a structured WhatsApp template message with multiple variables.
  * 
@@ -38,17 +45,22 @@ async function sendWhatsAppTemplate(phone, templateName, params = []) {
   const cleanPhone = formatPhone(phone);
   const languageCode = process.env.MSG91_WHATSAPP_LANG || "en";
 
-  // Build MSG91 components dictionary
+  // Build MSG91 components dictionary (MSG91 rejects newlines/tabs in body parameter values)
   let components = {};
   if (Array.isArray(params)) {
     params.forEach((val, idx) => {
       components[`body_${idx + 1}`] = {
         type: "text",
-        value: String(val ?? "")
+        value: sanitizeTemplateValue(val)
       };
     });
   } else if (params && typeof params === "object") {
-    components = params;
+    for (const [k, comp] of Object.entries(params)) {
+      components[k] =
+        comp && typeof comp === "object" && "value" in comp
+          ? { ...comp, value: sanitizeTemplateValue(comp.value) }
+          : comp;
+    }
   }
 
   if (isDevMode) {
@@ -128,6 +140,7 @@ async function sendWhatsAppMessage(phone, messageText) {
 module.exports = {
   sendWhatsAppTemplate,
   sendWhatsAppMessage,
+  sanitizeTemplateValue,
   formatPhone,
   WhatsAppDeliveryError
 };
