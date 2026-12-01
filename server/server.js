@@ -5,6 +5,8 @@ const fs = require("fs");
 const path = require("path");
 const connectDB = require("./config/db");
 const { notFound, errorHandler } = require("./middleware/errorHandler");
+const { protect } = require("./middleware/auth");
+const { uploadLimiter, returnProofUploadLimiter } = require("./middleware/rateLimiter");
 const authRoutes = require("./routes/authRoutes");
 const productRoutes = require("./routes/productRoutes");
 const cartRoutes = require("./routes/cartRoutes");
@@ -71,14 +73,16 @@ const allowedOrigins = [
 
 const corsOptions = {
   origin: function (origin, callback) {
+    const isDev = process.env.NODE_ENV !== "production";
     if (
       !origin ||
       allowedOrigins.includes(origin) ||
-      /^https?:\/\/(.+\.)?murtipuja\.com$/.test(origin)
+      /^https?:\/\/(.+\.)?murtipuja\.com$/.test(origin) ||
+      (isDev && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
     ) {
       callback(null, true);
     } else {
-      callback(null, true); // Fallback allow to avoid unexpected lockouts
+      callback(new Error(`Origin ${origin} not allowed by CORS`));
     }
   },
   credentials: true,
@@ -91,7 +95,14 @@ const compression = require("compression");
 app.use(compression());
 app.use(cors(corsOptions));
 app.options("*", cors(corsOptions));
-app.use(express.json({ limit: "100mb" }));
+app.use(
+  express.json({
+    limit: "100mb",
+    verify: (req, res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
 app.use(express.urlencoded({ limit: "100mb", extended: true }));
 let sharp = null;
 try {
@@ -124,75 +135,115 @@ if (fs.existsSync(clientUploadsDir)) {
   app.use("/uploads", express.static(clientUploadsDir, staticUploadOptions));
 }
 
-// POST upload route (supports both /api/upload and /upload)
-app.post(["/api/upload", "/upload"], async (req, res) => {
-  try {
-    const { filename, base64 } = req.body;
-    if (!filename || !base64) {
-      return res.status(400).json({ message: "Filename and base64 data are required" });
-    }
+const ALLOWED_IMAGE_EXTS = [".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp", ".tiff", ".gif"];
+const ALLOWED_VIDEO_EXTS = [".mp4", ".mov", ".webm"];
+const ALLOWED_UPLOAD_EXTS = [...ALLOWED_IMAGE_EXTS, ...ALLOWED_VIDEO_EXTS];
 
-    if (!fs.existsSync(serverUploadsDir)) {
-      fs.mkdirSync(serverUploadsDir, { recursive: true });
-    }
+async function saveUploadedMedia({ filename, base64, allowedExts, maxBytes }) {
+  if (!filename || !base64) {
+    const err = new Error("Filename and base64 data are required");
+    err.statusCode = 400;
+    throw err;
+  }
 
-    const fileExt = path.extname(filename).toLowerCase();
-    const baseName = path.basename(filename, fileExt).replace(/[^a-zA-Z0-9]/g, "_").slice(0, 50);
-    const rawBuffer = Buffer.from(base64, "base64");
+  const fileExt = path.extname(filename).toLowerCase();
+  if (!allowedExts.includes(fileExt)) {
+    const err = new Error(`Unsupported file format '${fileExt || "unknown"}'. Allowed: ${allowedExts.join(", ")}`);
+    err.statusCode = 400;
+    throw err;
+  }
 
-    const imageExts = [".jpg", ".jpeg", ".png", ".webp", ".avif", ".bmp", ".tiff", ".gif"];
-    const isImage = imageExts.includes(fileExt);
+  const cleanBase64 = String(base64).includes(",") ? String(base64).split(",")[1] : String(base64);
+  const rawBuffer = Buffer.from(cleanBase64, "base64");
+  if (!rawBuffer.length) {
+    const err = new Error("Uploaded file is empty");
+    err.statusCode = 400;
+    throw err;
+  }
+  if (maxBytes && rawBuffer.length > maxBytes) {
+    const err = new Error(`File exceeds maximum size limit of ${Math.round(maxBytes / (1024 * 1024))}MB`);
+    err.statusCode = 413;
+    throw err;
+  }
 
-    let finalBuffer = rawBuffer;
-    let savedFilename = `${baseName}_${Date.now()}${fileExt || ".jpg"}`;
+  if (!fs.existsSync(serverUploadsDir)) {
+    fs.mkdirSync(serverUploadsDir, { recursive: true });
+  }
 
-    if (isImage && sharp) {
-      try {
-        // Compress image to WebP with max 1600px width/height and quality 80
-        finalBuffer = await sharp(rawBuffer)
-          .rotate() // auto-orient based on EXIF
-          .resize({
-            width: 1600,
-            height: 1600,
-            fit: "inside",
-            withoutEnlargement: true,
-          })
-          .webp({ quality: 80, effort: 4 })
-          .toBuffer();
+  const baseName = path.basename(filename, fileExt).replace(/[^a-zA-Z0-9]/g, "_").slice(0, 50) || "file";
+  const isImage = ALLOWED_IMAGE_EXTS.includes(fileExt);
 
-        savedFilename = `${baseName}_${Date.now()}.webp`;
-        console.log(`[Image Upload] Optimized ${filename} (${(rawBuffer.length / 1024).toFixed(1)} KB -> ${(finalBuffer.length / 1024).toFixed(1)} KB WebP)`);
-      } catch (sharpError) {
-        console.warn("Sharp compression failed, falling back to raw buffer:", sharpError.message);
-        finalBuffer = rawBuffer;
-      }
-    } else if (isImage) {
-      savedFilename = `${baseName}_${Date.now()}${fileExt || ".jpg"}`;
-    } else {
-      // Video or other media
-      savedFilename = `${baseName}_${Date.now()}${fileExt || ".mp4"}`;
-    }
+  let finalBuffer = rawBuffer;
+  let savedFilename = `${baseName}_${Date.now()}${fileExt}`;
 
-    const filepath = path.join(serverUploadsDir, savedFilename);
-    fs.writeFileSync(filepath, finalBuffer);
-
-    // Mirror to client public/uploads if directory exists (dev convenience)
+  if (isImage && sharp) {
     try {
-      if (fs.existsSync(path.join(__dirname, "../client/public"))) {
-        if (!fs.existsSync(clientUploadsDir)) {
-          fs.mkdirSync(clientUploadsDir, { recursive: true });
-        }
-        fs.writeFileSync(path.join(clientUploadsDir, savedFilename), finalBuffer);
-      }
-    } catch (mirrorErr) {
-      // Ignore mirror error on production VPS
-    }
+      finalBuffer = await sharp(rawBuffer)
+        .rotate()
+        .resize({
+          width: 1600,
+          height: 1600,
+          fit: "inside",
+          withoutEnlargement: true,
+        })
+        .webp({ quality: 80, effort: 4 })
+        .toBuffer();
 
-    const relativeUrl = `/uploads/${savedFilename}`;
+      savedFilename = `${baseName}_${Date.now()}.webp`;
+      console.log(`[Image Upload] Optimized ${filename} (${(rawBuffer.length / 1024).toFixed(1)} KB -> ${(finalBuffer.length / 1024).toFixed(1)} KB WebP)`);
+    } catch (sharpError) {
+      console.warn("Sharp compression failed, falling back to raw buffer:", sharpError.message);
+      finalBuffer = rawBuffer;
+    }
+  }
+
+  const filepath = path.join(serverUploadsDir, savedFilename);
+  fs.writeFileSync(filepath, finalBuffer);
+
+  // Mirror to client public/uploads if directory exists (dev convenience)
+  try {
+    if (fs.existsSync(path.join(__dirname, "../client/public"))) {
+      if (!fs.existsSync(clientUploadsDir)) {
+        fs.mkdirSync(clientUploadsDir, { recursive: true });
+      }
+      fs.writeFileSync(path.join(clientUploadsDir, savedFilename), finalBuffer);
+    }
+  } catch (mirrorErr) {
+    // Ignore mirror error on production VPS
+  }
+
+  return `/uploads/${savedFilename}`;
+}
+
+// Authenticated upload route (Admin & logged-in users)
+app.post(["/api/upload", "/upload"], protect, uploadLimiter, async (req, res) => {
+  try {
+    const relativeUrl = await saveUploadedMedia({
+      filename: req.body?.filename,
+      base64: req.body?.base64,
+      allowedExts: ALLOWED_UPLOAD_EXTS,
+      maxBytes: 75 * 1024 * 1024,
+    });
     return res.status(200).json({ url: relativeUrl });
   } catch (error) {
     console.error("Upload error:", error);
-    return res.status(500).json({ message: "Server error during upload" });
+    return res.status(error.statusCode || 500).json({ message: error.message || "Server error during upload" });
+  }
+});
+
+// Rate-limited public upload route specifically for return/exchange unboxing video proof
+app.post(["/api/upload/return-proof", "/upload/return-proof"], returnProofUploadLimiter, async (req, res) => {
+  try {
+    const relativeUrl = await saveUploadedMedia({
+      filename: req.body?.filename,
+      base64: req.body?.base64,
+      allowedExts: [".mp4", ".mov", ".webm", ".jpg", ".jpeg", ".png", ".webp"],
+      maxBytes: 35 * 1024 * 1024,
+    });
+    return res.status(200).json({ url: relativeUrl });
+  } catch (error) {
+    console.error("Return proof upload error:", error);
+    return res.status(error.statusCode || 500).json({ message: error.message || "Server error during upload" });
   }
 });
 

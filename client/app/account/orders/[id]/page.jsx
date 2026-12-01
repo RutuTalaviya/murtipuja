@@ -161,8 +161,14 @@ export default function OrderDetailPage() {
           return;
         }
 
+        const rzpKey = razorpayKeyId || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+        if (!rzpKey) {
+          setFormError("Payment gateway configuration is missing. Please contact support.");
+          return;
+        }
+
         const options = {
-          key: razorpayKeyId || "rzp_live_TcNNAglqRPpV08",
+          key: rzpKey,
           amount: razorpayOrder.amount,
           currency: "INR",
           name: "MurtiPuja",
@@ -214,10 +220,6 @@ export default function OrderDetailPage() {
     } finally {
       setFormLoading(false);
     }
-  }
-
-  function handleFillMockVideo() {
-    setVideoUrl("https://res.cloudinary.com/demo/video/upload/sample_unboxing.mp4");
   }
 
   // Live calculation of price difference
@@ -678,13 +680,6 @@ export default function OrderDetailPage() {
                         onChange={(e) => setVideoUrl(e.target.value)}
                         className="flex-1 px-3.5 py-2.5 border-2 border-neutral-300 rounded-none bg-white text-xs font-bold text-black outline-none focus:border-black"
                       />
-                      <button
-                        type="button"
-                        onClick={handleFillMockVideo}
-                        className="text-xs border-2 border-black text-black hover:bg-neutral-100 px-3 font-extrabold uppercase tracking-wider shrink-0"
-                      >
-                        Fill Test Link
-                      </button>
                     </div>
                   </div>
                 )}

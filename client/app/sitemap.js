@@ -69,6 +69,18 @@ export default async function sitemap() {
       priority: 0.5,
     },
     {
+      url: `${baseUrl}/privacy-policy`,
+      lastModified: new Date(),
+      changeFrequency: "monthly",
+      priority: 0.5,
+    },
+    {
+      url: `${baseUrl}/bulk-inquiry`,
+      lastModified: new Date(),
+      changeFrequency: "monthly",
+      priority: 0.7,
+    },
+    {
       url: `${baseUrl}/track-order`,
       lastModified: new Date(),
       changeFrequency: "monthly",

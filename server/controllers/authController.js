@@ -190,10 +190,11 @@ async function toggleWishlist(req, res, next) {
 
     // Send WhatsApp notification if a product was added and the user is logged in
     if (isAdded && user.phone) {
+      const clientBaseUrl = (process.env.CLIENT_URL || "https://murtipuja.com").replace(/\/+$/, "");
       Product.findById(productId)
         .then((product) => {
           if (product) {
-            const messageText = `Hi ${user.name || "Customer"},\n\nYou have added "${product.title}" to your Favorites ❤️ on MurtiPuja. Check your wishlist here: http://localhost:3000/wishlist`;
+            const messageText = `Hi ${user.name || "Customer"},\n\nYou have added "${product.title}" to your Favorites ❤️ on MurtiPuja. Check your wishlist here: ${clientBaseUrl}/wishlist`;
             sendWhatsAppMessage(user.phone, messageText).catch((err) => {
               console.error("Failed to send WhatsApp wishlist notification:", err.message);
             });
@@ -425,6 +426,47 @@ async function setDefaultAddress(req, res, next) {
 }
 
 /**
+ * GET /api/auth/customers
+ * List all customers with aggregated order stats (Admin only)
+ */
+async function getCustomers(req, res, next) {
+  try {
+    const Order = require("../models/Order");
+    const customers = await User.find({ role: { $ne: "admin" } })
+      .select("name email phone createdAt addresses")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const orderStats = await Order.aggregate([
+      { $match: { paymentStatus: { $in: ["paid", "refunded"] } } },
+      {
+        $group: {
+          _id: "$user",
+          ordersCount: { $sum: 1 },
+          totalSpent: { $sum: "$totalAmount" },
+          lastOrderAt: { $max: "$createdAt" },
+        },
+      },
+    ]);
+
+    const statsMap = new Map(orderStats.map((s) => [String(s._id), s]));
+    const enriched = customers.map((c) => {
+      const stat = statsMap.get(String(c._id));
+      return {
+        ...c,
+        ordersCount: stat?.ordersCount || 0,
+        totalSpent: stat?.totalSpent || 0,
+        lastOrderAt: stat?.lastOrderAt || null,
+      };
+    });
+
+    return res.status(200).json(enriched);
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
  * GET /api/auth/admins
  * List all users with role "admin"
  */
@@ -536,5 +578,6 @@ module.exports = {
   getAdmins,
   addAdmin,
   removeAdmin,
+  getCustomers,
 };
 

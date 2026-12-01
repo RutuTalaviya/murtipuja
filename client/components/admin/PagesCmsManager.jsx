@@ -15,6 +15,7 @@ const AVAILABLE_PAGES = [
   { slug: "shipping-policy", title: "Shipping Policy", icon: "🚚", liveUrl: "/shipping-policy", description: "Delivery timelines, logistics partners & insured transit" },
   { slug: "refund-policy", title: "Return & Refund Policy", icon: "🔄", liveUrl: "/refund-policy", description: "7-Day trial, unboxing video protocol & return FAQs" },
   { slug: "terms", title: "Terms & Conditions", icon: "📜", liveUrl: "/terms", description: "Legal agreements, prepaid terms & governing laws" },
+  { slug: "privacy-policy", title: "Privacy Policy", icon: "🔒", liveUrl: "/privacy-policy", description: "Data privacy, Razorpay security, cookies & DPDP compliance" },
 ];
 
 const COMMON_FAQ_CATEGORIES = [

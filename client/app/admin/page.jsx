@@ -69,6 +69,10 @@ import api, {
   getAdminTeam,
   addAdminUser,
   removeAdminUser,
+  getAdminInquiries,
+  updateAdminInquiry,
+  deleteAdminInquiry,
+  getAdminCustomers,
 } from "@/lib/api";
 
 export default function AdminPage() {
@@ -325,6 +329,90 @@ export default function AdminPage() {
   const [newAdminEmail, setNewAdminEmail] = useState("");
   const [adminSubmitting, setAdminSubmitting] = useState(false);
 
+  // Inquiries & Customers State
+  const [inquiries, setInquiries] = useState([]);
+  const [inquiryTypeFilter, setInquiryTypeFilter] = useState("all");
+  const [customers, setCustomers] = useState([]);
+  const [customerSearch, setCustomerSearch] = useState("");
+
+  async function handleInquiryStatusChange(inquiryId, newStatus) {
+    setActionError("");
+    try {
+      const res = await updateAdminInquiry(inquiryId, { status: newStatus });
+      if (res.data?.inquiry) {
+        setInquiries((prev) => prev.map((item) => (item._id === inquiryId ? res.data.inquiry : item)));
+        setActionSuccess(`Inquiry status updated to '${newStatus}'.`);
+      }
+    } catch (err) {
+      setActionError(err.response?.data?.message || "Failed to update inquiry status.");
+    }
+  }
+
+  async function handleDeleteInquiry(inquiryId) {
+    if (!window.confirm("Delete this inquiry permanently?")) return;
+    setActionError("");
+    try {
+      await deleteAdminInquiry(inquiryId);
+      setInquiries((prev) => prev.filter((item) => item._id !== inquiryId));
+      setActionSuccess("Inquiry deleted.");
+    } catch (err) {
+      setActionError(err.response?.data?.message || "Failed to delete inquiry.");
+    }
+  }
+
+  function handleExportOrdersCsv() {
+    if (!orders || orders.length === 0) return;
+    const escapeCsv = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const headers = [
+      "Order Number",
+      "Date",
+      "Customer Name",
+      "Phone",
+      "Email",
+      "Subtotal",
+      "Discount",
+      "Tax (GST)",
+      "Shipping Fee",
+      "Total Amount",
+      "Payment Status",
+      "Order Status",
+      "Courier",
+      "AWB / Tracking",
+      "City",
+      "State",
+      "Pincode",
+    ];
+    const rows = orders.map((o) => [
+      o.orderNumber,
+      o.createdAt ? new Date(o.createdAt).toISOString().split("T")[0] : "",
+      o.shippingAddress?.fullName || o.user?.name || "Customer",
+      o.shippingAddress?.phone || o.user?.phone || "",
+      o.user?.email || "",
+      o.subtotal || 0,
+      (o.discount || 0) + (o.comboDiscount || 0) + (o.autoOfferDiscount || 0),
+      o.tax || 0,
+      o.shippingFee || 0,
+      o.totalAmount || 0,
+      o.paymentStatus || "",
+      o.orderStatus || "",
+      o.courierPartner || "",
+      o.delhiveryWaybill || o.awbNumber || o.trackingId || "",
+      o.shippingAddress?.city || "",
+      o.shippingAddress?.state || "",
+      o.shippingAddress?.pincode || "",
+    ]);
+    const csvContent = [headers.map(escapeCsv).join(","), ...rows.map((r) => r.map(escapeCsv).join(","))].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `murtipuja-orders-${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
   async function handleAddAdmin(e) {
     e.preventDefault();
     setActionError("");
@@ -389,8 +477,10 @@ export default function AdminPage() {
       getDeities().catch(() => ({ data: [] })),
       getPurposes().catch(() => ({ data: [] })),
       getAdminTeam().catch(() => ({ data: [] })),
+      getAdminInquiries().catch(() => ({ data: [] })),
+      getAdminCustomers().catch(() => ({ data: [] })),
     ])
-      .then(([statsRes, ordersRes, catRes, finishRes, prodRes, comboRes, couponRes, offerRes, navRes, bannerRes, videoRes, tagsRes, deitiesRes, purposesRes, teamRes]) => {
+      .then(([statsRes, ordersRes, catRes, finishRes, prodRes, comboRes, couponRes, offerRes, navRes, bannerRes, videoRes, tagsRes, deitiesRes, purposesRes, teamRes, inquiriesRes, customersRes]) => {
         setStats(statsRes.data);
         setOrders(ordersRes.data);
         setCategories(catRes.data || []);
@@ -403,6 +493,8 @@ export default function AdminPage() {
         setBanners(bannerRes.data?.data || bannerRes.data || []);
         setVideoReels(videoRes.data?.data || videoRes.data || []);
         setAdminTeam(teamRes.data || []);
+        setInquiries(Array.isArray(inquiriesRes?.data) ? inquiriesRes.data : []);
+        setCustomers(Array.isArray(customersRes?.data) ? customersRes.data : []);
         if (tagsRes?.data && Array.isArray(tagsRes.data) && tagsRes.data.length > 0) {
           setTagObjects(tagsRes.data);
           const names = tagsRes.data.map((t) => (typeof t === "string" ? t : t.name)).filter(Boolean);
@@ -2627,6 +2719,56 @@ export default function AdminPage() {
                 </span>
               )}
             </button>
+
+            <button
+              onClick={() => { setActiveTab("inquiries"); setSelectedOrder(null); setMobileSidebarOpen(false); }}
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-all bg-white ${
+                activeTab === "inquiries"
+                  ? "text-maroon font-black border-2 border-maroon shadow-xs ring-2 ring-maroon/10"
+                  : "text-charcoal/80 font-bold border border-slate-200 hover:border-slate-300 hover:bg-slate-50 hover:text-black shadow-2xs"
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                {activeTab === "inquiries" && <span className="w-1.5 h-4 bg-maroon rounded-full shrink-0"></span>}
+                <span className="text-sm">📩</span>
+                <span>Inquiries & Leads</span>
+              </div>
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                  inquiries.filter((i) => i.status === "New").length > 0
+                    ? "bg-amber-100 text-amber-900 border-amber-300 font-black"
+                    : activeTab === "inquiries"
+                    ? "bg-maroon/10 text-maroon border-maroon/20 font-black"
+                    : "bg-slate-100 text-charcoal/70 border-slate-200"
+                }`}
+              >
+                {inquiries.length}
+              </span>
+            </button>
+
+            <button
+              onClick={() => { setActiveTab("customers"); setSelectedOrder(null); setMobileSidebarOpen(false); }}
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs transition-all bg-white ${
+                activeTab === "customers"
+                  ? "text-maroon font-black border-2 border-maroon shadow-xs ring-2 ring-maroon/10"
+                  : "text-charcoal/80 font-bold border border-slate-200 hover:border-slate-300 hover:bg-slate-50 hover:text-black shadow-2xs"
+              }`}
+            >
+              <div className="flex items-center gap-2.5">
+                {activeTab === "customers" && <span className="w-1.5 h-4 bg-maroon rounded-full shrink-0"></span>}
+                <span className="text-sm">👥</span>
+                <span>Customers</span>
+              </div>
+              <span
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                  activeTab === "customers"
+                    ? "bg-maroon/10 text-maroon border-maroon/20 font-black"
+                    : "bg-slate-100 text-charcoal/70 border-slate-200"
+                }`}
+              >
+                {customers.length}
+              </span>
+            </button>
           </div>
 
           {/* Section 2: Catalog Management */}
@@ -2885,7 +3027,7 @@ export default function AdminPage() {
                     : "bg-slate-100 text-charcoal/70 border-slate-200"
                 }`}
               >
-                6
+                7
               </span>
             </button>
           </div>
@@ -3059,22 +3201,32 @@ export default function AdminPage() {
           <div className="bg-white/70 backdrop-blur-md rounded-2xl border border-charcoal/10 shadow-sm overflow-hidden animate-fade-in">
             <div className="p-6 border-b border-charcoal/10 bg-charcoal/5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <h2 className="font-display text-lg text-maroon font-bold">Orders Management</h2>
-              {orders.some((o) => o.orderStatus === "placed") && (
-                <button
-                  onClick={handleAcceptAllOrders}
-                  disabled={acceptAllLoading}
-                  className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-xs font-semibold disabled:opacity-50 transition-all flex items-center gap-1.5 shadow-sm"
-                >
-                  {acceptAllLoading ? (
-                    <>
-                      <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-                      Accepting Orders...
-                    </>
-                  ) : (
-                    "✓ Accept All Placed Orders"
-                  )}
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {orders.length > 0 && (
+                  <button
+                    onClick={handleExportOrdersCsv}
+                    className="px-4 py-2 bg-white hover:bg-slate-100 text-charcoal border border-slate-300 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                  >
+                    ⬇ Export Orders CSV
+                  </button>
+                )}
+                {orders.some((o) => o.orderStatus === "placed") && (
+                  <button
+                    onClick={handleAcceptAllOrders}
+                    disabled={acceptAllLoading}
+                    className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-xs font-semibold disabled:opacity-50 transition-all flex items-center gap-1.5 shadow-sm"
+                  >
+                    {acceptAllLoading ? (
+                      <>
+                        <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                        Accepting Orders...
+                      </>
+                    ) : (
+                      "✓ Accept All Placed Orders"
+                    )}
+                  </button>
+                )}
+              </div>
             </div>
 
             {orders.length === 0 ? (
@@ -8760,6 +8912,198 @@ export default function AdminPage() {
         {/* Dynamic Pages CMS Tab */}
         {activeTab === "pages" && (
           <PagesCmsManager />
+        )}
+
+        {/* Inquiries & Contact Leads Tab */}
+        {activeTab === "inquiries" && (
+          <div className="space-y-6 animate-fade-in">
+            <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-black text-charcoal uppercase tracking-wider flex items-center gap-2">
+                  <span>📩</span> Bulk & Customer Support Inquiries
+                </h2>
+                <p className="text-xs text-charcoal/60 mt-1">
+                  View and manage incoming corporate bulk orders and Contact Us support tickets.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                {["all", "bulk", "contact"].map((filterKey) => (
+                  <button
+                    key={filterKey}
+                    onClick={() => setInquiryTypeFilter(filterKey)}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider border transition-all cursor-pointer ${
+                      inquiryTypeFilter === filterKey
+                        ? "bg-maroon text-white border-maroon"
+                        : "bg-white text-charcoal border-slate-200 hover:bg-slate-50"
+                    }`}
+                  >
+                    {filterKey === "all" ? `All (${inquiries.length})` : filterKey === "bulk" ? "Bulk Orders" : "Support"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+              {inquiries.filter((i) => inquiryTypeFilter === "all" || (i.type || "bulk") === inquiryTypeFilter).length === 0 ? (
+                <p className="p-8 text-center text-xs text-charcoal/50 font-semibold">No inquiries found.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-charcoal/60 uppercase font-bold">
+                        <th className="p-4">Type</th>
+                        <th className="p-4">Contact</th>
+                        <th className="p-4">Subject / Item</th>
+                        <th className="p-4">Qty / Details</th>
+                        <th className="p-4">Status</th>
+                        <th className="p-4">Date</th>
+                        <th className="p-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {inquiries
+                        .filter((i) => inquiryTypeFilter === "all" || (i.type || "bulk") === inquiryTypeFilter)
+                        .map((inq) => (
+                          <tr key={inq._id} className="hover:bg-slate-50/70 align-top">
+                            <td className="p-4">
+                              <span
+                                className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase ${
+                                  inq.type === "contact"
+                                    ? "bg-blue-50 text-blue-800 border border-blue-200"
+                                    : "bg-amber-50 text-amber-900 border border-amber-200"
+                                }`}
+                              >
+                                {inq.type === "contact" ? "Support" : "Bulk"}
+                              </span>
+                            </td>
+                            <td className="p-4 space-y-0.5">
+                              <p className="font-bold text-charcoal">{inq.name}</p>
+                              <p className="font-mono text-[11px] text-charcoal/70">+91 {inq.phone}</p>
+                              {inq.email && <p className="text-[11px] text-charcoal/50">{inq.email}</p>}
+                            </td>
+                            <td className="p-4 max-w-xs space-y-1">
+                              <p className="font-bold text-charcoal">{inq.productTitle || inq.subject || "Inquiry"}</p>
+                              {inq.occasion && (
+                                <p className="text-[10px] uppercase tracking-wider text-charcoal/50 font-bold">{inq.occasion}</p>
+                              )}
+                              {inq.notes && <p className="text-[11px] text-charcoal/70 whitespace-pre-line">{inq.notes}</p>}
+                            </td>
+                            <td className="p-4">
+                              <p className="font-bold">{inq.quantity || "—"}</p>
+                              {inq.variantDetails && <p className="text-[11px] text-charcoal/60">{inq.variantDetails}</p>}
+                            </td>
+                            <td className="p-4">
+                              <select
+                                value={inq.status || "New"}
+                                onChange={(e) => handleInquiryStatusChange(inq._id, e.target.value)}
+                                className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-[11px] font-bold bg-white outline-none focus:border-maroon"
+                              >
+                                {["New", "In Progress", "Contacted", "Quoted", "Converted", "Closed"].map((st) => (
+                                  <option key={st} value={st}>
+                                    {st}
+                                  </option>
+                                ))}
+                              </select>
+                            </td>
+                            <td className="p-4 text-[11px] text-charcoal/50 whitespace-nowrap">
+                              {inq.createdAt
+                                ? new Date(inq.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+                                : "—"}
+                            </td>
+                            <td className="p-4 text-right space-x-2 whitespace-nowrap">
+                              <a
+                                href={`https://wa.me/91${String(inq.phone || "").replace(/\D/g, "").slice(-10)}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-block px-2.5 py-1 bg-green-600 text-white rounded-lg text-[10px] font-bold uppercase hover:bg-green-700"
+                              >
+                                WhatsApp
+                              </a>
+                              <button
+                                onClick={() => handleDeleteInquiry(inq._id)}
+                                className="text-red-600 hover:underline text-[11px] font-bold cursor-pointer"
+                              >
+                                Delete
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Customers Directory Tab */}
+        {activeTab === "customers" && (
+          <div className="space-y-6 animate-fade-in">
+            <div className="bg-white p-6 rounded-2xl border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-black text-charcoal uppercase tracking-wider flex items-center gap-2">
+                  <span>👥</span> Customers Directory ({customers.length})
+                </h2>
+                <p className="text-xs text-charcoal/60 mt-1">
+                  Registered buyers, saved addresses count, total orders, and lifetime spend.
+                </p>
+              </div>
+              <input
+                type="text"
+                value={customerSearch}
+                onChange={(e) => setCustomerSearch(e.target.value)}
+                placeholder="Search by name, phone, or email..."
+                className="w-full md:w-72 px-3.5 py-2 border border-slate-300 rounded-xl text-xs font-semibold outline-none focus:border-maroon"
+              />
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+              {customers.length === 0 ? (
+                <p className="p-8 text-center text-xs text-charcoal/50 font-semibold">No customers found.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-charcoal/60 uppercase font-bold">
+                        <th className="p-4">Customer</th>
+                        <th className="p-4">Phone</th>
+                        <th className="p-4">Email</th>
+                        <th className="p-4">Orders</th>
+                        <th className="p-4">Lifetime Spend</th>
+                        <th className="p-4">Joined</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {customers
+                        .filter((c) => {
+                          const q = customerSearch.trim().toLowerCase();
+                          if (!q) return true;
+                          return (
+                            (c.name || "").toLowerCase().includes(q) ||
+                            (c.phone || "").toLowerCase().includes(q) ||
+                            (c.email || "").toLowerCase().includes(q)
+                          );
+                        })
+                        .map((c) => (
+                          <tr key={c._id} className="hover:bg-slate-50/70">
+                            <td className="p-4 font-bold text-charcoal">{c.name || "Customer"}</td>
+                            <td className="p-4 font-mono text-charcoal/80">+91 {c.phone}</td>
+                            <td className="p-4 text-charcoal/60">{c.email || "—"}</td>
+                            <td className="p-4 font-bold">{c.ordersCount || 0}</td>
+                            <td className="p-4 font-extrabold text-maroon">₹{c.totalSpent || 0}</td>
+                            <td className="p-4 text-[11px] text-charcoal/50">
+                              {c.createdAt
+                                ? new Date(c.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+                                : "—"}
+                            </td>
+                          </tr>
+                        ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
         )}
 
         {/* Manage Admins Tab */}

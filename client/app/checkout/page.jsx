@@ -408,7 +408,12 @@ export default function CheckoutPage() {
       const res = await api.post("/api/orders/create", orderPayload);
       const { order, razorpayOrder, razorpayKeyId } = res.data;
 
-      const rzpKey = razorpayKeyId || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "rzp_live_TcNNAglqRPpV08";
+      const rzpKey = razorpayKeyId || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+      if (!rzpKey) {
+        setCheckoutError("Payment gateway configuration is missing. Please contact support.");
+        setCheckoutLoading(false);
+        return;
+      }
 
       // 2. Load Razorpay SDK Script safely
       const loadRazorpay = () => {

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { useWishlist } from "@/context/WishlistContext";
-import { getVariantGalleryMedia } from "@/lib/api";
+import { getVariantGalleryMedia, checkPincodeServiceability } from "@/lib/api";
 
 export default function AddToCartPanel({ product, finishes }) {
   const router = useRouter();
@@ -23,6 +23,33 @@ export default function AddToCartPanel({ product, finishes }) {
   const [quantity, setQuantity] = useState(1);
   const [status, setStatus] = useState(""); // "", "adding", "added", "error"
   const [message, setMessage] = useState("");
+  const [pincodeInput, setPincodeInput] = useState("");
+  const [pincodeResult, setPincodeResult] = useState(null);
+  const [pincodeLoading, setPincodeLoading] = useState(false);
+  const [pincodeError, setPincodeError] = useState("");
+
+  async function handleCheckPincode(e) {
+    e.preventDefault();
+    const cleanPin = pincodeInput.replace(/\D/g, "").slice(0, 6);
+    setPincodeInput(cleanPin);
+    setPincodeError("");
+    setPincodeResult(null);
+
+    if (!/^[1-9]\d{5}$/.test(cleanPin)) {
+      setPincodeError("Enter a valid 6-digit Indian PIN code.");
+      return;
+    }
+
+    setPincodeLoading(true);
+    try {
+      const res = await checkPincodeServiceability(cleanPin);
+      setPincodeResult(res.data);
+    } catch (err) {
+      setPincodeError(err.response?.data?.message || "Could not verify PIN code.");
+    } finally {
+      setPincodeLoading(false);
+    }
+  }
 
   // Helper to map finish name to a premium color swatch background
   const getSwatchColor = (finish) => {
@@ -310,6 +337,54 @@ export default function AddToCartPanel({ product, finishes }) {
           Inquire →
         </span>
       </Link>
+
+      {/* Pincode Serviceability & Delivery Estimate */}
+      <div className="border-2 border-neutral-200 bg-neutral-50/70 p-3.5 space-y-2.5">
+        <p className="text-[10px] font-extrabold uppercase tracking-widest text-neutral-500">
+          🚚 Check Delivery & Pincode Serviceability
+        </p>
+        <form onSubmit={handleCheckPincode} className="flex gap-2">
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            value={pincodeInput}
+            onChange={(e) => setPincodeInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            placeholder="Enter 6-digit PIN (e.g. 394101)"
+            className="flex-1 px-3 py-2 border-2 border-neutral-300 bg-white text-xs font-bold text-black outline-none focus:border-black"
+          />
+          <button
+            type="submit"
+            disabled={pincodeLoading}
+            className="px-4 py-2 bg-black text-white hover:bg-gold hover:text-black border-2 border-black text-[11px] font-extrabold uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50"
+          >
+            {pincodeLoading ? "..." : "Check"}
+          </button>
+        </form>
+        {pincodeError && <p className="text-[11px] font-bold text-red-600">{pincodeError}</p>}
+        {pincodeResult && (
+          <div
+            className={`text-[11px] font-bold px-3 py-2 border ${
+              pincodeResult.serviceable
+                ? "bg-green-50 border-green-300 text-green-900"
+                : "bg-red-50 border-red-300 text-red-900"
+            }`}
+          >
+            {pincodeResult.serviceable ? (
+              <div className="space-y-0.5">
+                <p>
+                  ✓ Deliverable to <strong>{pincodeResult.pincode}</strong>
+                  {pincodeResult.city ? ` (${pincodeResult.city}${pincodeResult.state ? `, ${pincodeResult.state}` : ""})` : ""}
+                  {pincodeResult.estimatedDays ? ` · Est. ${pincodeResult.estimatedDays}` : ""}
+                </p>
+                <p className="text-[10px] text-green-800 font-semibold">{pincodeResult.dispatchNote}</p>
+              </div>
+            ) : (
+              <p>✕ Delivery currently unavailable at PIN {pincodeResult.pincode}.</p>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

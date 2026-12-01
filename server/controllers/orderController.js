@@ -8,6 +8,8 @@ const crypto = require("crypto");
 const { calculateCartDiscounts } = require("../utils/discountCalculator");
 const { syncExpiredPromotions } = require("../utils/promotionExpirySync");
 const { sendWhatsAppMessage, sendWhatsAppTemplate } = require("../utils/whatsappService");
+const { sendOrderConfirmationEmail, sendOrderStatusEmail } = require("../utils/emailService");
+const { checkDelhiveryPincode } = require("../utils/delhivery");
 
 /**
  * Automated WhatsApp Notification Dispatcher for Order Lifecycle Milestones
@@ -19,7 +21,8 @@ async function sendOrderStatusWhatsApp(order, newStatus) {
 
     const customerName = order.shippingAddress?.fullName || order.user?.name || "Customer";
     const awb = order.delhiveryWaybill || order.awbNumber || order.trackingId || "";
-    const trackingUrl = `https://murtipuja.com/track-order?orderId=${order.orderNumber}`;
+    const clientBaseUrl = (process.env.CLIENT_URL || "https://murtipuja.com").replace(/\/+$/, "");
+    const trackingUrl = `${clientBaseUrl}/track-order?orderId=${order.orderNumber}`;
 
     switch (newStatus) {
       case "confirmed":
@@ -260,11 +263,75 @@ async function createOrder(req, res, next) {
     };
     await order.save();
 
-    const razorpayKeyId = process.env.RAZORPAY_KEY_ID || "rzp_live_TcNNAglqRPpV08";
+    const razorpayKeyId = process.env.RAZORPAY_KEY_ID || "";
     return res.status(201).json({ order, razorpayOrder, razorpayKeyId });
   } catch (error) {
     next(error);
   }
+}
+
+/**
+ * Idempotently confirms a paid order (used by both browser verify and Razorpay webhook)
+ */
+async function finalizeOrderPayment(order, { razorpayOrderId, razorpayPaymentId, razorpaySignature }) {
+  if (!order) return null;
+  if (order.paymentStatus === "paid") {
+    return order;
+  }
+
+  order.paymentStatus = "paid";
+  order.orderStatus = "confirmed";
+  order.paymentInfo = {
+    razorpayOrderId: razorpayOrderId || order.paymentInfo?.razorpayOrderId,
+    razorpayPaymentId,
+    razorpaySignature: razorpaySignature || order.paymentInfo?.razorpaySignature,
+  };
+  order.statusHistory.push({ status: "confirmed" });
+  await order.save();
+
+  // Trigger Shiprocket Order Creation
+  try {
+    const shiprocket = require("../utils/shiprocket");
+    const srData = await shiprocket.createShiprocketOrder(order, order.user);
+    if (srData) {
+      order.shiprocketOrderId = srData.order_id?.toString();
+      order.shiprocketShipmentId = srData.shipment_id?.toString();
+      await order.save();
+      console.log(`Shiprocket order created successfully. Order ID: ${order.shiprocketOrderId}, Shipment ID: ${order.shiprocketShipmentId}`);
+    }
+  } catch (srErr) {
+    console.error("Failed to automatically create Shiprocket order for tracking:", srErr.message);
+  }
+
+  // Deduct variant stock
+  for (const item of order.items) {
+    const product = await Product.findById(item.product);
+    if (product) {
+      const variant = product.variants.find((v) => v.sku === item.variantSku);
+      if (variant) {
+        variant.stock = Math.max(0, variant.stock - item.quantity);
+        await product.save();
+      }
+    }
+  }
+
+  // Update coupon usage
+  if (order.couponApplied) {
+    const coupon = await Coupon.findOne({ code: order.couponApplied });
+    if (coupon) {
+      coupon.usedCount += 1;
+      await coupon.save();
+    }
+  }
+
+  // Clear User's Cart
+  await Cart.deleteOne({ user: order.user?._id || order.user });
+
+  // Automated WhatsApp & Email confirmation to customer
+  sendOrderStatusWhatsApp(order, "confirmed");
+  sendOrderConfirmationEmail(order);
+
+  return order;
 }
 
 /**
@@ -286,75 +353,121 @@ async function verifyRazorpayPayment(req, res, next) {
     const generatedSignature = hmac.digest("hex");
 
     if (generatedSignature !== razorpaySignature) {
-      // Set order payment as failed
       await Order.findByIdAndUpdate(orderId, {
         paymentStatus: "failed",
       });
       return res.status(400).json({ message: "Invalid payment signature verification" });
     }
 
-    // 2. Fetch and confirm order
+    // 2. Fetch and confirm order idempotently
     const order = await Order.findById(orderId).populate("user");
     if (!order) {
       return res.status(404).json({ message: "Order not found" });
     }
 
     if (order.paymentStatus === "paid") {
-      return res.status(200).json({ success: true, message: "Order already confirmed" });
+      return res.status(200).json({ success: true, message: "Order already confirmed", order });
     }
 
-    order.paymentStatus = "paid";
-    order.orderStatus = "confirmed";
-    order.paymentInfo = {
+    await finalizeOrderPayment(order, {
       razorpayOrderId,
       razorpayPaymentId,
       razorpaySignature,
-    };
-    order.statusHistory.push({ status: "confirmed" });
-    await order.save();
-
-    // Trigger Shiprocket Order Creation
-    try {
-      const shiprocket = require("../utils/shiprocket");
-      const srData = await shiprocket.createShiprocketOrder(order, order.user);
-      if (srData) {
-        order.shiprocketOrderId = srData.order_id?.toString();
-        order.shiprocketShipmentId = srData.shipment_id?.toString();
-        await order.save();
-        console.log(`Shiprocket order created successfully. Order ID: ${order.shiprocketOrderId}, Shipment ID: ${order.shiprocketShipmentId}`);
-      }
-    } catch (srErr) {
-      console.error("Failed to automatically create Shiprocket order for tracking:", srErr.message);
-    }
-
-    // 3. Deduct variant stock
-    for (const item of order.items) {
-      const product = await Product.findById(item.product);
-      if (product) {
-        const variant = product.variants.find((v) => v.sku === item.variantSku);
-        if (variant) {
-          variant.stock = Math.max(0, variant.stock - item.quantity);
-          await product.save();
-        }
-      }
-    }
-
-    // 4. Update coupon usage
-    if (order.couponApplied) {
-      const coupon = await Coupon.findOne({ code: order.couponApplied });
-      if (coupon) {
-        coupon.usedCount += 1;
-        await coupon.save();
-      }
-    }
-
-    // 5. Clear User's Cart
-    await Cart.deleteOne({ user: order.user });
-
-    // Automated WhatsApp confirmation to customer
-    sendOrderStatusWhatsApp(order, "confirmed");
+    });
 
     return res.status(200).json({ success: true, order });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
+ * POST /api/payment/razorpay/webhook
+ * Server-to-server Razorpay Webhook for payment.captured / order.paid / payment.failed
+ */
+async function handleRazorpayWebhook(req, res) {
+  try {
+    const signature = req.headers["x-razorpay-signature"];
+    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || process.env.RAZORPAY_KEY_SECRET;
+
+    if (!webhookSecret) {
+      return res.status(500).json({ message: "Razorpay webhook secret not configured" });
+    }
+
+    const payloadBytes = req.rawBody ? req.rawBody : Buffer.from(JSON.stringify(req.body));
+    const expectedSignature = crypto
+      .createHmac("sha256", webhookSecret)
+      .update(payloadBytes)
+      .digest("hex");
+
+    if (!signature || signature !== expectedSignature) {
+      return res.status(400).json({ message: "Invalid Razorpay webhook signature" });
+    }
+
+    const event = req.body?.event;
+    const paymentEntity = req.body?.payload?.payment?.entity;
+    const orderEntity = req.body?.payload?.order?.entity;
+
+    const rzpOrderId = paymentEntity?.order_id || orderEntity?.id;
+    const rzpPaymentId = paymentEntity?.id;
+
+    if (!rzpOrderId) {
+      return res.status(200).json({ received: true });
+    }
+
+    const order = await Order.findOne({ "paymentInfo.razorpayOrderId": rzpOrderId }).populate("user");
+    if (!order) {
+      return res.status(200).json({ received: true, note: "Order not found or discarded" });
+    }
+
+    if (event === "payment.captured" || event === "order.paid") {
+      if (order.paymentStatus !== "paid") {
+        await finalizeOrderPayment(order, {
+          razorpayOrderId: rzpOrderId,
+          razorpayPaymentId: rzpPaymentId,
+          razorpaySignature: signature,
+        });
+        console.log(`[Razorpay Webhook] Order #${order.orderNumber} confirmed via webhook.`);
+      }
+    } else if (event === "payment.failed") {
+      if (order.paymentStatus === "pending") {
+        order.paymentStatus = "failed";
+        await order.save();
+        console.log(`[Razorpay Webhook] Order #${order.orderNumber} marked payment failed.`);
+      }
+    }
+
+    return res.status(200).json({ received: true });
+  } catch (error) {
+    console.error("[Razorpay Webhook Error]:", error.message);
+    return res.status(200).json({ received: false, error: error.message });
+  }
+}
+
+/**
+ * GET /api/shipping/serviceability?pincode=394101
+ * Public endpoint to check Delhivery pincode serviceability & estimated delivery days
+ */
+async function checkPincodeServiceability(req, res, next) {
+  try {
+    const pincode = String(req.query.pincode || "").trim();
+    if (!/^[1-9]\d{5}$/.test(pincode)) {
+      return res.status(400).json({ message: "Please enter a valid 6-digit Indian PIN code." });
+    }
+
+    const result = await checkDelhiveryPincode(pincode);
+    const stateLower = (result.state || "").toLowerCase();
+    const isMetroOrGujarat =
+      stateLower.includes("gujarat") ||
+      ["mumbai", "delhi", "new delhi", "bengaluru", "bangalore", "hyderabad", "chennai", "pune", "ahmedabad", "surat"].some(
+        (c) => (result.city || "").toLowerCase().includes(c)
+      );
+
+    return res.status(200).json({
+      ...result,
+      estimatedDays: result.serviceable ? (isMetroOrGujarat ? "2–3 business days" : "3–5 business days") : null,
+      dispatchNote: result.serviceable ? "Dispatched within 48 hrs · 100% Free Insured Prepaid Delivery" : "Currently not serviceable by courier partner",
+    });
   } catch (error) {
     next(error);
   }
@@ -737,7 +850,7 @@ async function createReturnRequest(req, res, next) {
 
     await order.save();
 
-    const razorpayKeyId = process.env.RAZORPAY_KEY_ID || "rzp_live_TcNNAglqRPpV08";
+    const razorpayKeyId = process.env.RAZORPAY_KEY_ID || "";
     return res.status(200).json({
       order,
       razorpayOrder,
@@ -891,6 +1004,7 @@ async function updateOrderStatus(req, res, next) {
 
     if (status && status !== previousStatus) {
       sendOrderStatusWhatsApp(populatedOrder, status);
+      sendOrderStatusEmail(populatedOrder, status);
     }
 
     return res.status(200).json(populatedOrder);
@@ -1942,5 +2056,7 @@ module.exports = {
   handleDelhiveryWebhook,
   discardPendingOrder,
   adminCancelOrderHandler,
+  handleRazorpayWebhook,
+  checkPincodeServiceability,
 };
 

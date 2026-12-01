@@ -14,6 +14,7 @@ const {
   getAdmins,
   addAdmin,
   removeAdmin,
+  getCustomers,
 } = require("../controllers/authController");
 const { protect, adminOnly } = require("../middleware/auth");
 const { otpRequestLimiter, otpVerifyLimiter } = require("../middleware/rateLimiter");
@@ -31,7 +32,8 @@ router.put("/addresses/:id", protect, updateAddress);
 router.delete("/addresses/:id", protect, deleteAddress);
 router.put("/addresses/:id/default", protect, setDefaultAddress);
 
-// Admin Team management routes (Admin only)
+// Admin Team & Customer management routes (Admin only)
+router.get("/customers", protect, adminOnly, getCustomers);
 router.get("/admins", protect, adminOnly, getAdmins);
 router.post("/admins", protect, adminOnly, addAdmin);
 router.delete("/admins/:id", protect, adminOnly, removeAdmin);

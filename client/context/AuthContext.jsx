@@ -46,6 +46,9 @@ export function AuthProvider({ children }) {
       localStorage.setItem("mp_user", JSON.stringify(userData));
     }
     setUser(userData);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("mp:user-logged-in", { detail: userData }));
+    }
   }
 
   function updateUser(userData) {
@@ -60,6 +63,9 @@ export function AuthProvider({ children }) {
     localStorage.removeItem("mp_token");
     localStorage.removeItem("mp_user");
     setUser(null);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("mp:user-logged-out"));
+    }
   }
 
   function openLoginModal() {

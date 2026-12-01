@@ -28,6 +28,8 @@ const {
   handleDelhiveryWebhook,
   discardPendingOrder,
   adminCancelOrderHandler,
+  handleRazorpayWebhook,
+  checkPincodeServiceability,
 } = require("../controllers/orderController");
 const { protect, adminOnly, optionalAuth } = require("../middleware/auth");
 
@@ -71,9 +73,11 @@ router.get("/admin/orders/:id/delhivery/label", protect, adminOnly, getDelhivery
 router.post("/admin/orders/:id/delhivery/pickup", protect, adminOnly, scheduleDelhiveryPickupHandler);
 router.post("/admin/orders/:id/delhivery/cancel", protect, adminOnly, adminCancelOrderHandler);
 
-// Logistics Webhooks (Public)
+// Logistics Webhooks & Public Pincode Check
 router.post("/shipping/shiprocket/webhook", handleShiprocketWebhook);
 router.post("/shipping/delhivery/webhook", handleDelhiveryWebhook);
+router.post("/payment/razorpay/webhook", handleRazorpayWebhook);
+router.get("/shipping/serviceability", checkPincodeServiceability);
 
 module.exports = router;
 

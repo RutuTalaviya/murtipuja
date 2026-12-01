@@ -108,6 +108,15 @@ export const updateCartItem = (itemId, quantity, couponCode, offerId) =>
   api.put(`/api/cart/item/${itemId}`, { quantity }, { params: { couponCode, offerId } });
 export const removeCartItem = (itemId, couponCode, offerId) =>
   api.delete(`/api/cart/item/${itemId}`, { params: { couponCode, offerId } });
+export const mergeGuestCart = (guestId, couponCode, offerId) =>
+  api.post("/api/cart/merge", { guestId }, { params: { couponCode, offerId } });
+export const checkPincodeServiceability = (pincode) =>
+  api.get("/api/shipping/serviceability", { params: { pincode } });
+export const submitInquiry = (data) => api.post("/api/inquiries", data);
+export const getAdminInquiries = (params) => api.get("/api/inquiries", { params });
+export const updateAdminInquiry = (id, data) => api.patch(`/api/inquiries/${id}`, data);
+export const deleteAdminInquiry = (id) => api.delete(`/api/inquiries/${id}`);
+export const getAdminCustomers = () => api.get("/api/auth/customers");
 
 
 // Orders & Returns

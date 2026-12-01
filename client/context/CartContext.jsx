@@ -6,6 +6,8 @@ import {
   addToCart as apiAddToCart,
   updateCartItem as apiUpdateCartItem,
   removeCartItem as apiRemoveCartItem,
+  mergeGuestCart as apiMergeGuestCart,
+  getGuestId,
 } from "@/lib/api";
 
 const CartContext = createContext(null);
@@ -38,6 +40,29 @@ export function CartProvider({ children }) {
   useEffect(() => {
     refreshCart();
   }, []);
+
+  useEffect(() => {
+    async function handleUserLoggedIn() {
+      try {
+        const guestId = getGuestId();
+        const res = await apiMergeGuestCart(guestId, couponCode, appliedOfferId);
+        setCart(res.data);
+      } catch (err) {
+        await refreshCart();
+      }
+    }
+
+    function handleUserLoggedOut() {
+      refreshCart("", "");
+    }
+
+    window.addEventListener("mp:user-logged-in", handleUserLoggedIn);
+    window.addEventListener("mp:user-logged-out", handleUserLoggedOut);
+    return () => {
+      window.removeEventListener("mp:user-logged-in", handleUserLoggedIn);
+      window.removeEventListener("mp:user-logged-out", handleUserLoggedOut);
+    };
+  }, [couponCode, appliedOfferId, refreshCart]);
 
   async function addItem(productId, variantSku, quantity = 1) {
     setError("");

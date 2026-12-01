@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { getPageContent } from "@/lib/api";
+import { getPageContent, submitInquiry } from "@/lib/api";
 
 const DEFAULT_FAQS = [
   {
@@ -35,6 +35,61 @@ export default function ContactPage() {
   const [openFaqIndex, setOpenFaqIndex] = useState(null);
   const [statusText, setStatusText] = useState("We're closed now · Opens Monday 10 AM");
   const [isOpen, setIsOpen] = useState(false);
+
+  // Support Message Form State
+  const [contactForm, setContactForm] = useState({
+    name: "",
+    phone: "",
+    email: "",
+    subject: "Order / Product Question",
+    message: "",
+  });
+  const [contactSending, setContactSending] = useState(false);
+  const [contactFeedback, setContactFeedback] = useState(null);
+
+  async function handleContactSubmit(e) {
+    e.preventDefault();
+    setContactFeedback(null);
+    const cleanPhone = contactForm.phone.replace(/\D/g, "").slice(-10);
+    if (!contactForm.name.trim() || cleanPhone.length !== 10 || !contactForm.message.trim()) {
+      setContactFeedback({
+        success: false,
+        message: "Please enter your name, a valid 10-digit mobile number, and your message.",
+      });
+      return;
+    }
+
+    setContactSending(true);
+    try {
+      await submitInquiry({
+        type: "contact",
+        name: contactForm.name.trim(),
+        phone: cleanPhone,
+        email: contactForm.email.trim(),
+        subject: contactForm.subject,
+        productTitle: contactForm.subject,
+        notes: contactForm.message.trim(),
+      });
+      setContactFeedback({
+        success: true,
+        message: "Thank you! Your message has been received. Our concierge team will respond within 24 working hours.",
+      });
+      setContactForm({
+        name: "",
+        phone: "",
+        email: "",
+        subject: "Order / Product Question",
+        message: "",
+      });
+    } catch (err) {
+      setContactFeedback({
+        success: false,
+        message: err.response?.data?.message || "Could not send message. Please try WhatsApp or email.",
+      });
+    } finally {
+      setContactSending(false);
+    }
+  }
 
   useEffect(() => {
     async function loadData() {
@@ -195,6 +250,87 @@ export default function ContactPage() {
               <p className="flex items-center gap-1.5 text-[10px] text-neutral-400 font-extrabold uppercase tracking-widest pt-2 border-t border-stone-100">
                 <span>⏰ Working Hours: {contactInfo.openingHours || "Mon–Sat · 10am–7pm IST"}</span>
               </p>
+            </div>
+
+            {/* Direct Support Message Form */}
+            <div className="p-6 bg-white border border-stone-200 shadow-sm space-y-4">
+              <div>
+                <p className="text-[10px] uppercase font-extrabold tracking-widest text-neutral-400 leading-none">
+                  Direct Concierge Ticket
+                </p>
+                <h3 className="font-display text-lg text-neutral-900 font-extrabold uppercase tracking-wider mt-1">
+                  Send Us a Message
+                </h3>
+              </div>
+
+              <form onSubmit={handleContactSubmit} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Your Full Name *"
+                    value={contactForm.name}
+                    onChange={(e) => setContactForm({ ...contactForm, name: e.target.value })}
+                    className="w-full px-3.5 py-2.5 border border-stone-300 bg-white text-xs font-bold text-neutral-900 outline-none focus:border-black"
+                  />
+                  <input
+                    type="tel"
+                    required
+                    placeholder="10-Digit Mobile / WhatsApp *"
+                    value={contactForm.phone}
+                    onChange={(e) => setContactForm({ ...contactForm, phone: e.target.value })}
+                    className="w-full px-3.5 py-2.5 border border-stone-300 bg-white text-xs font-bold text-neutral-900 outline-none focus:border-black"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    type="email"
+                    placeholder="Email Address (Optional)"
+                    value={contactForm.email}
+                    onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
+                    className="w-full px-3.5 py-2.5 border border-stone-300 bg-white text-xs font-bold text-neutral-900 outline-none focus:border-black"
+                  />
+                  <select
+                    value={contactForm.subject}
+                    onChange={(e) => setContactForm({ ...contactForm, subject: e.target.value })}
+                    className="w-full px-3.5 py-2.5 border border-stone-300 bg-white text-xs font-bold text-neutral-900 outline-none focus:border-black"
+                  >
+                    <option value="Order / Product Question">Order / Product Question</option>
+                    <option value="Custom Size or Finish">Custom Size or Finish</option>
+                    <option value="Shipping / Tracking Help">Shipping / Tracking Help</option>
+                    <option value="Return / Exchange Query">Return / Exchange Query</option>
+                    <option value="Partnership / Other">Partnership / Other</option>
+                  </select>
+                </div>
+                <textarea
+                  rows={3}
+                  required
+                  placeholder="How can our studio team help you? *"
+                  value={contactForm.message}
+                  onChange={(e) => setContactForm({ ...contactForm, message: e.target.value })}
+                  className="w-full px-3.5 py-2.5 border border-stone-300 bg-white text-xs font-bold text-neutral-900 outline-none focus:border-black resize-y"
+                />
+
+                {contactFeedback && (
+                  <p
+                    className={`text-xs font-bold p-3 border ${
+                      contactFeedback.success
+                        ? "bg-green-50 border-green-300 text-green-900"
+                        : "bg-red-50 border-red-300 text-red-900"
+                    }`}
+                  >
+                    {contactFeedback.message}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={contactSending}
+                  className="w-full py-3 bg-black hover:bg-gold hover:text-black text-white font-extrabold text-xs uppercase tracking-widest transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {contactSending ? "Sending Message..." : "Submit Support Message →"}
+                </button>
+              </form>
             </div>
 
           </div>

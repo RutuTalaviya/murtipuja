@@ -419,6 +419,35 @@ You never pay for reverse shipping on verified claims. Our logistics partners (B
 ### 5. 100% Prepaid Model & Razorpay Refund Settlement
 MurtiPuja operates exclusively on a 100% prepaid model to ensure expedited air dispatch. Approved refunds are credited directly back to the original source payment method (Bank Account, UPI, or Card via 256-bit SSL Razorpay) within 24 to 48 hours of warehouse reception.`,
   },
+  "privacy-policy": {
+    slug: "privacy-policy",
+    title: "Privacy Policy",
+    subtitle: "How MurtiPuja collects, protects, and uses your personal information",
+    hero: {
+      badge: "Data Protection & Privacy",
+      headline: "Privacy Policy",
+      description: "Your trust is sacred to us. Learn how we safeguard your personal, shipping, and payment data.",
+    },
+    body: `1. Information We Collect
+When you browse MurtiPuja, log in via OTP, or place an order, we collect only the details needed to fulfill your order and support your account: your name, mobile number, email address, delivery/billing addresses, and order history.
+
+2. Payment Security (Zero Card Storage)
+All prepaid transactions (UPI, Credit/Debit Cards, Net Banking) are processed securely over 256-bit SSL encryption via Razorpay. MurtiPuja never stores your card numbers, CVV, UPI PINs, or net-banking credentials on our servers.
+
+3. How We Use Your Data
+• Order processing, GST invoicing, and real-time courier dispatch via Delhivery / Shiprocket.
+• Transactional order confirmations, tracking links, and return updates via WhatsApp, SMS, and Email.
+• Responding to bulk gifting inquiries and customer support requests.
+
+4. Data Sharing
+We never sell or rent your personal information to third-party marketers. Data is shared strictly with essential service partners (Razorpay for payments, Delhivery/Shiprocket for parcel delivery, and MSG91 for OTP/order alerts) solely to complete your order.
+
+5. Cookies & Local Storage
+We use browser local storage solely to persist your login session token, guest shopping bag, and wishlist preferences.
+
+6. Your Rights & Contact
+You may update your profile or saved addresses anytime from your Account page, or request data deletion by contacting our Grievance Officer / Support team at support@murtipuja.com or +91 88664 45729 (Surat, Gujarat, India).`,
+  },
 };
 
 // GET /api/pages/:slug

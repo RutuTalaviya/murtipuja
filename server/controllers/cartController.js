@@ -117,7 +117,8 @@ async function addToCart(req, res, next) {
 
     // Send WhatsApp notification if user is logged in
     if (req.user && req.user.phone) {
-      const messageText = `Hi ${req.user.name || "Customer"},\n\nYou have added "${product.title}" (SKU: ${variantSku}, Qty: ${quantity}) to your cart on MurtiPuja. 🛒\n\nCheck your cart here: http://localhost:3000/cart`;
+      const clientBaseUrl = (process.env.CLIENT_URL || "https://murtipuja.com").replace(/\/+$/, "");
+      const messageText = `Hi ${req.user.name || "Customer"},\n\nYou have added "${product.title}" (SKU: ${variantSku}, Qty: ${quantity}) to your cart on MurtiPuja. 🛒\n\nCheck your cart here: ${clientBaseUrl}/cart`;
       sendWhatsAppMessage(req.user.phone, messageText).catch((err) => {
         console.error("Failed to send WhatsApp cart notification:", err.message);
       });
@@ -174,5 +175,65 @@ async function removeCartItem(req, res, next) {
   }
 }
 
-module.exports = { getCart, addToCart, updateCartItem, removeCartItem };
+/**
+ * POST /api/cart/merge
+ * Merges a guest cart (by x-guest-id or body.guestId) into the authenticated user's cart
+ */
+async function mergeCart(req, res, next) {
+  try {
+    const guestId = req.body?.guestId || req.headers["x-guest-id"];
+    const { couponCode, offerId } = req.query;
+
+    const userCart = await findOrCreateCart({ user: req.user._id });
+    if (!guestId) {
+      return await sendCartResponse(userCart, couponCode, offerId, res);
+    }
+
+    const guestCart = await Cart.findOne({ guestId });
+    if (!guestCart || !guestCart.items || guestCart.items.length === 0) {
+      if (guestCart) await Cart.deleteOne({ _id: guestCart._id });
+      return await sendCartResponse(userCart, couponCode, offerId, res);
+    }
+
+    for (const guestItem of guestCart.items) {
+      const product = await Product.findById(guestItem.product);
+      if (!product) continue;
+
+      const variant = product.variants.find((v) => v.sku === guestItem.variantSku);
+      if (!variant || variant.stock <= 0) continue;
+
+      const existingItem = userCart.items.find(
+        (item) => item.variantSku === guestItem.variantSku
+      );
+      if (existingItem) {
+        existingItem.quantity = Math.min(
+          variant.stock,
+          existingItem.quantity + guestItem.quantity
+        );
+      } else {
+        const priceAtAdd = Boolean(
+          product.isOnSale && variant.discountPrice && variant.discountPrice < variant.price
+        )
+          ? variant.discountPrice
+          : variant.price;
+        userCart.items.push({
+          product: product._id,
+          variantSku: guestItem.variantSku,
+          quantity: Math.min(variant.stock, guestItem.quantity),
+          priceAtAdd,
+          size: guestItem.size || variant.size,
+          finish: guestItem.finish || variant.finish,
+        });
+      }
+    }
+
+    await userCart.save();
+    await Cart.deleteOne({ _id: guestCart._id });
+    return await sendCartResponse(userCart, couponCode, offerId, res);
+  } catch (error) {
+    next(error);
+  }
+}
+
+module.exports = { getCart, addToCart, updateCartItem, removeCartItem, mergeCart };
 

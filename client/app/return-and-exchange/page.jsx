@@ -32,7 +32,7 @@ export default function ReturnAndExchangePage() {
       reader.onload = async (event) => {
         try {
           const base64 = event.target.result.split(",")[1];
-          const res = await api.post("/api/upload", {
+          const res = await api.post("/api/upload/return-proof", {
             filename: file.name,
             base64: base64,
           });

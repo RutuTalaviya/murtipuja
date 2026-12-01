@@ -40,5 +40,50 @@ const otpVerifyLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-module.exports = { otpRequestLimiter, otpVerifyLimiter };
+// Upload rate limiter for authenticated users/admins (60 per 15 minutes)
+const uploadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  message: {
+    message: "Too many file uploads from this network. Please wait a few minutes and try again.",
+  },
+  keyGenerator: getClientIp,
+  validate: { trustProxy: false, xForwardedForHeader: false },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Strict rate limiter for public return-proof video uploads (10 per 15 minutes)
+const returnProofUploadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  message: {
+    message: "Too many unboxing video uploads from this network. Please try again later.",
+  },
+  keyGenerator: getClientIp,
+  validate: { trustProxy: false, xForwardedForHeader: false },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// Public inquiry / contact submission limiter (15 per 15 minutes)
+const publicInquiryLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  message: {
+    message: "Too many inquiries submitted. Please wait a few minutes or message us on WhatsApp.",
+  },
+  keyGenerator: getClientIp,
+  validate: { trustProxy: false, xForwardedForHeader: false },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+module.exports = {
+  otpRequestLimiter,
+  otpVerifyLimiter,
+  uploadLimiter,
+  returnProofUploadLimiter,
+  publicInquiryLimiter,
+};
 

@@ -126,7 +126,7 @@ export default function Footer() {
             © {new Date().getFullYear()} MurtiPuja. All rights reserved.
           </div>
           <div className="flex gap-4 flex-wrap justify-center">
-            <Link href="/terms" className="hover:text-gold transition-colors">Privacy Policy</Link>
+            <Link href="/privacy-policy" className="hover:text-gold transition-colors">Privacy Policy</Link>
             <span>·</span>
             <Link href="/terms" className="hover:text-gold transition-colors">Terms of Service</Link>
             <span>·</span>
