@@ -745,10 +745,10 @@ export default function CheckoutPage() {
   }
 
   return (
-    <main className="min-h-screen bg-white px-4 md:px-8 lg:px-10 py-4 md:py-5 font-display w-full">
-      <div className="w-full grid lg:grid-cols-12 gap-5 lg:gap-6 items-start">
-        {/* Checkout Forms (Left side) */}
-        <div className="lg:col-span-7 space-y-4">
+    <main className="min-h-screen lg:h-[calc(100vh-110px)] lg:overflow-hidden bg-white px-4 md:px-8 lg:px-10 py-3 lg:py-4 font-display w-full">
+      <div className="w-full lg:h-full grid lg:grid-cols-12 gap-4 lg:gap-5 items-stretch">
+        {/* Checkout Forms (Left side - scrolls independently when Billing/New Address opens) */}
+        <div className="lg:col-span-7 lg:h-full lg:overflow-y-auto lg:pr-2 space-y-3.5 pb-1">
           {/* Step 1: User Verification */}
           <div className="bg-white rounded-none p-4 border-2 border-black">
             <h2 className="font-display text-sm sm:text-base text-black font-extrabold uppercase tracking-wider mb-2.5 flex items-center gap-2">
@@ -1294,13 +1294,14 @@ export default function CheckoutPage() {
           )}
         </div>
 
-        {/* Order Summary (Right side) */}
-        <div className="lg:col-span-5 space-y-4">
-          <div className="bg-white rounded-none p-4 lg:p-5 border-2 border-black sticky top-4 font-display">
-            <h2 className="font-display text-sm sm:text-base text-black mb-3 font-extrabold uppercase tracking-wider">Order Summary</h2>
+        {/* Order Summary (Right side - fixed inside viewport while left column scrolls) */}
+        <div className="lg:col-span-5 lg:h-full flex flex-col">
+          <div className="bg-white rounded-none p-4 border-2 border-black font-display lg:h-full lg:overflow-y-auto flex flex-col justify-between">
+            <div>
+              <h2 className="font-display text-sm sm:text-base text-black mb-2.5 font-extrabold uppercase tracking-wider">Order Summary</h2>
 
-            {/* Cart Items List */}
-            <div className="max-h-40 overflow-y-auto divide-y-2 divide-neutral-100 pr-2 mb-3">
+              {/* Cart Items List */}
+              <div className="max-h-32 overflow-y-auto divide-y-2 divide-neutral-100 pr-2 mb-3">
               {cart.items.map((item) => {
                 const matchedVariant = item.product?.variants?.find((v) => v.sku === item.variantSku);
                 const size = item.size || matchedVariant?.size || "";
@@ -1641,21 +1642,22 @@ export default function CheckoutPage() {
               </div>
             </div>
 
-            {/* Offer Applied Non-Returnable Policy Alert */}
-            {hasOfferApplied && (
-              <div className="mt-4 p-3.5 bg-amber-50/90 border-2 border-amber-300 text-left">
-                <div className="flex items-center gap-1.5 text-amber-900 font-extrabold text-[11px] uppercase tracking-wider">
-                  <span>🏷️</span>
-                  <span>Offer Applied — Final Sale</span>
+              {/* Offer Applied Non-Returnable Policy Alert */}
+              {hasOfferApplied && (
+                <div className="mt-3 p-2.5 bg-amber-50/90 border-2 border-amber-300 text-left">
+                  <div className="flex items-center gap-1.5 text-amber-900 font-extrabold text-[10.5px] uppercase tracking-wider">
+                    <span>🏷️</span>
+                    <span>Offer Applied — Final Sale</span>
+                  </div>
+                  <p className="text-[10px] text-amber-800 font-semibold mt-0.5 leading-snug">
+                    As per MurtiPuja Terms & Conditions, orders placed with promotional offers, discount coupons, or combo deals are <strong>Non-Returnable for a refund</strong>. In case of transit damage, replacement exchange is guaranteed with a mandatory unboxing video.
+                  </p>
                 </div>
-                <p className="text-[10.5px] text-amber-800 font-semibold mt-1 leading-relaxed">
-                  As per MurtiPuja Terms & Conditions, orders placed with promotional offers, discount coupons, or combo deals are <strong>Non-Returnable for a refund</strong>. In case of transit damage, replacement exchange is guaranteed with a mandatory unboxing video.
-                </p>
-              </div>
-            )}
+              )}
+            </div>
 
             {/* Place Order Trigger */}
-            <div className="mt-4">
+            <div className="mt-3 pt-2">
               {checkoutError && (
                 <div className="bg-red-50 border-l-2 border-red-500 text-red-700 text-xs p-2.5 rounded-none mb-3 font-semibold uppercase tracking-wider">
                   {checkoutError}
