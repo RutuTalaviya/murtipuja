@@ -119,6 +119,15 @@ div.flex-1.bg-ivory {
   background-color: transparent !important;
 }
 
+/* Hide scrollbars cleanly while preserving wheel/trackpad scrolling */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 /* Dedicated Print Layout Overrides for Print Label Page */
 body.print-mode-active {
   background-color: #f3f4f6 !important; /* light gray screen background */
