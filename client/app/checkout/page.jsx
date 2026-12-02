@@ -745,10 +745,10 @@ export default function CheckoutPage() {
   }
 
   return (
-    <main className="min-h-screen lg:h-[calc(100vh-100px)] lg:overflow-hidden bg-white px-4 md:px-8 lg:px-10 py-2.5 lg:py-3 font-display w-full">
-      <div className="w-full lg:h-full grid lg:grid-cols-12 gap-4 lg:gap-5 items-stretch">
-        {/* Checkout Forms (Left side - scrolls silently without visible scrollbar when expanded) */}
-        <div className="lg:col-span-7 lg:h-full lg:overflow-y-auto no-scrollbar space-y-3 pb-1">
+    <main className="min-h-screen bg-white px-4 md:px-8 lg:px-10 py-4 md:py-5 font-display w-full">
+      <div className="w-full grid lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+        {/* Checkout Forms (Left side) */}
+        <div className="lg:col-span-7 space-y-4">
           {/* Step 1: User Verification */}
           <div className="bg-white rounded-none p-4 border-2 border-black">
             <h2 className="font-display text-sm sm:text-base text-black font-extrabold uppercase tracking-wider mb-2.5 flex items-center gap-2">
@@ -1294,14 +1294,14 @@ export default function CheckoutPage() {
           )}
         </div>
 
-        {/* Order Summary (Right side - fixed & pinned bottom CTA so nothing ever gets cut off) */}
-        <div className="lg:col-span-5 lg:h-full lg:min-h-0 flex flex-col">
-          <div className="bg-white rounded-none p-3.5 lg:p-4 border-2 border-black font-display lg:h-full lg:min-h-0 flex flex-col justify-between">
-            <div className="lg:min-h-0 lg:flex-1 lg:overflow-y-auto no-scrollbar">
-              <h2 className="font-display text-sm sm:text-base text-black mb-2 font-extrabold uppercase tracking-wider">Order Summary</h2>
+        {/* Order Summary (Right side) */}
+        <div className="lg:col-span-5">
+          <div className="bg-white rounded-none p-4 lg:p-5 border-2 border-black sticky top-4 font-display flex flex-col justify-between">
+            <div>
+              <h2 className="font-display text-sm sm:text-base text-black mb-2.5 font-extrabold uppercase tracking-wider">Order Summary</h2>
 
               {/* Cart Items List */}
-              <div className="max-h-28 overflow-y-auto no-scrollbar divide-y divide-neutral-100 mb-2.5">
+              <div className="max-h-44 overflow-y-auto no-scrollbar divide-y divide-neutral-100 mb-3">
               {cart.items.map((item) => {
                 const matchedVariant = item.product?.variants?.find((v) => v.sku === item.variantSku);
                 const size = item.size || matchedVariant?.size || "";
@@ -1585,8 +1585,8 @@ export default function CheckoutPage() {
             </div>
             </div>
 
-            {/* Calculations + Pinned Total & Place Order Trigger */}
-            <div className="shrink-0 pt-2 border-t-2 border-neutral-100 bg-white">
+            {/* Calculations + Total & Place Order Trigger */}
+            <div className="pt-2 border-t-2 border-neutral-100 bg-white">
               <div className="space-y-1 text-[11px] text-neutral-600 font-semibold">
                 <div className="flex justify-between text-neutral-500 font-bold uppercase tracking-wider">
                   <span>Subtotal</span>
