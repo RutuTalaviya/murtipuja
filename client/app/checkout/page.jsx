@@ -1296,7 +1296,7 @@ export default function CheckoutPage() {
 
         {/* Order Summary (Right side) */}
         <div className="lg:col-span-5">
-          <div className="bg-white rounded-none p-4 lg:p-5 border-2 border-black sticky top-4 font-display flex flex-col justify-between">
+          <div className="bg-white rounded-none p-4 lg:p-5 border-2 border-black sticky top-4 font-display">
             <div>
               <h2 className="font-display text-sm sm:text-base text-black mb-2.5 font-extrabold uppercase tracking-wider">Order Summary</h2>
 
@@ -1367,7 +1367,7 @@ export default function CheckoutPage() {
             </div>
 
             {/* Coupon Code Form & Available Offers */}
-            <div className="mb-2.5 space-y-2">
+            <div className="mb-3 space-y-2">
               {calculations.comboDiscount > 0 ? (
                 <div className="bg-amber-50 border-2 border-amber-400 p-2.5 text-xs space-y-1">
                   <div className="flex items-center justify-between">
@@ -1586,7 +1586,7 @@ export default function CheckoutPage() {
             </div>
 
             {/* Calculations + Total & Place Order Trigger */}
-            <div className="pt-2 border-t-2 border-neutral-100 bg-white">
+            <div className="pt-3 border-t-2 border-neutral-100 bg-white">
               <div className="space-y-1 text-[11px] text-neutral-600 font-semibold">
                 <div className="flex justify-between text-neutral-500 font-bold uppercase tracking-wider">
                   <span>Subtotal</span>
