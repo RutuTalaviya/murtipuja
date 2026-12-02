@@ -154,8 +154,27 @@ async function createOrder(req, res, next) {
     shippingAddress.pincode = shippingValidation.cleanPin;
     shippingAddress.phone = shippingValidation.cleanPhone;
 
-    if (billingAddress && billingAddress.pincode && !PINCODE_REGEX.test(String(billingAddress.pincode).trim())) {
-      return res.status(400).json({ message: "Please enter a valid 6-digit Indian billing PIN code." });
+    if (billingAddress && billingAddress.pincode) {
+      const cleanBillPin = String(billingAddress.pincode).trim();
+      if (!PINCODE_REGEX.test(cleanBillPin)) {
+        return res.status(400).json({ message: "Please enter a valid 6-digit Indian billing PIN code." });
+      }
+      if (cleanBillPin !== shippingValidation.cleanPin) {
+        const billingValidation = await validateAddressAndServiceability({
+          addressLine1: billingAddress.addressLine1 || shippingAddress.addressLine1,
+          city: billingAddress.city || shippingAddress.city,
+          state: billingAddress.state || shippingAddress.state,
+          pincode: cleanBillPin,
+          phone: billingAddress.phone || shippingValidation.cleanPhone,
+          requirePhone: false,
+        });
+        if (!billingValidation.valid) {
+          return res.status(400).json({
+            message: billingValidation.message.replace("Delivery is currently not serviceable", "Billing PIN code could not be verified as serviceable"),
+          });
+        }
+        billingAddress.pincode = billingValidation.cleanPin;
+      }
     }
 
     // 1. Fetch user's cart
