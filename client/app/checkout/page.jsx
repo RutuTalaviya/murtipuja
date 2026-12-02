@@ -8,7 +8,7 @@ import ImageWithSkeleton from "@/components/ImageWithSkeleton";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import ReturnPolicyModal from "@/components/ReturnPolicyModal";
-import api, { sendOtp, verifyOtp, getActiveCoupons, getActiveOffers, addAddress, checkPincodeServiceability } from "@/lib/api";
+import api, { sendOtp, verifyOtp, getActiveCoupons, getActiveOffers, addAddress, updateAddress, deleteAddress, checkPincodeServiceability } from "@/lib/api";
 
 const STATES = [
   "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa",
@@ -60,6 +60,8 @@ export default function CheckoutPage() {
 
   // Saved Addresses State
   const [selectedAddressId, setSelectedAddressId] = useState("new");
+  const [editingAddressId, setEditingAddressId] = useState(null);
+  const [deletingAddressId, setDeletingAddressId] = useState(null);
   const [saveAddressToAccount, setSaveAddressToAccount] = useState(true);
   const [addressLabel, setAddressLabel] = useState("Home");
   const [saveAddressLoading, setSaveAddressLoading] = useState(false);
@@ -151,9 +153,13 @@ export default function CheckoutPage() {
     (calculations.appliedOffers && calculations.appliedOffers.length > 0)
   );
 
-  // Load user default address if available
+  // Load user default address if available (without overriding an already-selected/editing address)
   useEffect(() => {
     if (user?.addresses?.length > 0) {
+      const stillExists = user.addresses.some((a) => a._id === selectedAddressId);
+      if (stillExists || editingAddressId) {
+        return;
+      }
       const defaultAddr = user.addresses.find((a) => a.isDefault) || user.addresses[0];
       setSelectedAddressId(defaultAddr._id);
       setShippingAddress({
@@ -178,6 +184,7 @@ export default function CheckoutPage() {
   }, [user]);
 
   function handleSelectSavedAddress(addr) {
+    setEditingAddressId(null);
     setSelectedAddressId(addr._id);
     setShippingAddress({
       addressLine1: addr.addressLine1 || "",
@@ -194,6 +201,7 @@ export default function CheckoutPage() {
   }
 
   function handleAddNewAddress() {
+    setEditingAddressId(null);
     setSelectedAddressId("new");
     setShippingAddress({
       addressLine1: "",
@@ -208,6 +216,55 @@ export default function CheckoutPage() {
     setAddressLabel("Home");
     setSaveAddressToAccount(true);
     setSaveAddressMessage("");
+  }
+
+  function handleEditSavedAddress(addr, e) {
+    if (e) e.stopPropagation();
+    setEditingAddressId(addr._id);
+    setSelectedAddressId("new");
+    setShippingAddress({
+      addressLine1: addr.addressLine1 || "",
+      addressLine2: addr.addressLine2 || "",
+      city: addr.city || "",
+      state: addr.state || "Gujarat",
+      pincode: addr.pincode || "",
+      country: addr.country || "India",
+    });
+    setRecipientName(addr.fullName || user?.name || "");
+    setRecipientPhone(addr.phone || user?.phone || "");
+    setAddressLabel(addr.label || "Home");
+    setSaveAddressToAccount(true);
+    setSaveAddressMessage("");
+  }
+
+  async function handleDeleteSavedAddress(addrId, e) {
+    if (e) e.stopPropagation();
+    if (!window.confirm("Remove this saved address from your account?")) return;
+
+    setDeletingAddressId(addrId);
+    setSaveAddressMessage("");
+    try {
+      const res = await deleteAddress(addrId);
+      const updatedAddresses = res.data?.addresses || [];
+      if (updateUser) {
+        updateUser({ addresses: updatedAddresses });
+      }
+      if (editingAddressId === addrId) {
+        setEditingAddressId(null);
+      }
+      if (selectedAddressId === addrId || editingAddressId === addrId) {
+        if (updatedAddresses.length > 0) {
+          const nextAddr = updatedAddresses.find((a) => a.isDefault) || updatedAddresses[0];
+          handleSelectSavedAddress(nextAddr);
+        } else {
+          handleAddNewAddress();
+        }
+      }
+    } catch (err) {
+      setCheckoutError(err.response?.data?.message || "Failed to delete address.");
+    } finally {
+      setDeletingAddressId(null);
+    }
   }
 
   async function handleSaveAddressDirectly() {
@@ -265,16 +322,27 @@ export default function CheckoutPage() {
         pincode: cleanPin,
         isDefault: !user.addresses || user.addresses.length === 0,
       };
-      const res = await addAddress(payload);
-      if (res.data?.addresses) {
-        if (updateUser) {
+      if (editingAddressId) {
+        const res = await updateAddress(editingAddressId, payload);
+        if (res.data?.addresses && updateUser) {
           updateUser({ addresses: res.data.addresses });
         }
-        const newlyAdded = res.data.address || res.data.addresses[res.data.addresses.length - 1];
-        if (newlyAdded?._id) {
-          setSelectedAddressId(newlyAdded._id);
+        const editedId = editingAddressId;
+        setEditingAddressId(null);
+        setSelectedAddressId(editedId);
+        setSaveAddressMessage("✓ Address updated successfully!");
+      } else {
+        const res = await addAddress(payload);
+        if (res.data?.addresses) {
+          if (updateUser) {
+            updateUser({ addresses: res.data.addresses });
+          }
+          const newlyAdded = res.data.address || res.data.addresses[res.data.addresses.length - 1];
+          if (newlyAdded?._id) {
+            setSelectedAddressId(newlyAdded._id);
+          }
+          setSaveAddressMessage("✓ Address saved to your account successfully!");
         }
-        setSaveAddressMessage("✓ Address saved to your account successfully!");
       }
     } catch (err) {
       setSaveAddressMessage(err.response?.data?.message || "Failed to save address.");
@@ -479,10 +547,13 @@ export default function CheckoutPage() {
           pincode: shippingAddress.pincode.trim(),
           isDefault: !user.addresses || user.addresses.length === 0,
         };
-        const addrRes = await addAddress(payload);
+        const addrRes = editingAddressId
+          ? await updateAddress(editingAddressId, payload)
+          : await addAddress(payload);
         if (addrRes.data?.addresses && updateUser) {
           updateUser({ addresses: addrRes.data.addresses });
         }
+        if (editingAddressId) setEditingAddressId(null);
       } catch (saveErr) {
         console.warn("Auto-save address notice:", saveErr.message);
       }
@@ -777,23 +848,28 @@ export default function CheckoutPage() {
                           </p>
                         </div>
 
-                        {isSelected && (
-                          <div className="mt-2 pt-2 border-t border-black/10 flex items-center justify-between">
-                            <span className="text-[10px] font-black text-black uppercase tracking-wider flex items-center gap-1">
-                              <span>✓</span> Selected for Delivery
-                            </span>
+                        <div className="mt-2 pt-2 border-t border-black/10 flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-black text-black uppercase tracking-wider flex items-center gap-1">
+                            {isSelected ? "✓ Selected" : "Tap to select"}
+                          </span>
+                          <div className="flex items-center gap-2.5">
                             <button
                               type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedAddressId("new");
-                              }}
-                              className="text-[10px] font-bold text-neutral-600 hover:text-black underline uppercase"
+                              onClick={(e) => handleEditSavedAddress(addr, e)}
+                              className="text-[10px] font-extrabold text-black hover:text-amber-700 underline uppercase cursor-pointer"
                             >
-                              Edit As New
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deletingAddressId === addr._id}
+                              onClick={(e) => handleDeleteSavedAddress(addr._id, e)}
+                              className="text-[10px] font-extrabold text-red-600 hover:text-red-800 underline uppercase cursor-pointer disabled:opacity-40"
+                            >
+                              {deletingAddressId === addr._id ? "Deleting..." : "Delete"}
                             </button>
                           </div>
-                        )}
+                        </div>
                       </div>
                     );
                   })}
@@ -826,16 +902,16 @@ export default function CheckoutPage() {
               <div className="space-y-4 pt-2">
                 {user?.addresses && user.addresses.length > 0 && (
                   <div className="p-2.5 bg-neutral-100 border border-neutral-300 text-xs font-bold text-black flex items-center justify-between">
-                    <span>📝 Entering New Delivery Address</span>
+                    <span>{editingAddressId ? "✏️ Editing Saved Address" : "📝 Entering New Delivery Address"}</span>
                     <button
                       type="button"
                       onClick={() => {
-                        const defaultAddr = user.addresses.find((a) => a.isDefault) || user.addresses[0];
+                        const defaultAddr = user.addresses.find((a) => a._id === editingAddressId) || user.addresses.find((a) => a.isDefault) || user.addresses[0];
                         handleSelectSavedAddress(defaultAddr);
                       }}
                       className="text-[11px] font-bold text-neutral-600 hover:text-black underline uppercase"
                     >
-                      ← Back to Saved Addresses
+                      {editingAddressId ? "Cancel Edit" : "← Back to Saved Addresses"}
                     </button>
                   </div>
                 )}
@@ -1028,9 +1104,9 @@ export default function CheckoutPage() {
                       onClick={handleSaveAddressDirectly}
                       disabled={saveAddressLoading}
                       className="px-4 py-2 bg-black hover:bg-gold hover:text-black text-white border-2 border-black text-[11px] font-extrabold uppercase tracking-widest transition-all whitespace-nowrap self-start sm:self-auto disabled:opacity-50 cursor-pointer shadow-xs"
-                      title="Save this address right now to your account"
+                      title={editingAddressId ? "Update this saved address" : "Save this address right now to your account"}
                     >
-                      {saveAddressLoading ? "Saving..." : "💾 Save Address"}
+                      {saveAddressLoading ? "Saving..." : editingAddressId ? "💾 Update Address" : "💾 Save Address"}
                     </button>
                   </div>
 
@@ -1060,14 +1136,41 @@ export default function CheckoutPage() {
                     {shippingAddress.addressLine1}
                     {shippingAddress.addressLine2 ? `, ${shippingAddress.addressLine2}` : ""}, {shippingAddress.city}, {shippingAddress.state} - {shippingAddress.pincode}
                   </p>
+                  {!pinCheckState.loading && pinCheckState.result && (
+                    <p className={`text-[10.5px] font-bold mt-1 ${pinCheckState.result.serviceable ? "text-green-700" : "text-red-600"}`}>
+                      {pinCheckState.result.serviceable
+                        ? `✓ Deliverable${pinCheckState.result.estimatedDays ? ` · Est. ${pinCheckState.result.estimatedDays}` : ""}`
+                        : `✕ Delivery unavailable at PIN ${pinCheckState.result.pincode}`}
+                    </p>
+                  )}
                 </div>
-                <button
-                  type="button"
-                  onClick={handleAddNewAddress}
-                  className="px-3.5 py-1.5 bg-white hover:bg-black hover:text-white border-2 border-black text-xs font-extrabold uppercase tracking-wider transition-colors self-start sm:self-auto whitespace-nowrap"
-                >
-                  Change Address
-                </button>
+                <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      const activeAddr = user?.addresses?.find((a) => a._id === selectedAddressId);
+                      if (activeAddr) handleEditSavedAddress(activeAddr, e);
+                    }}
+                    className="px-3 py-1.5 bg-white hover:bg-black hover:text-white border-2 border-black text-[11px] font-extrabold uppercase tracking-wider transition-colors cursor-pointer"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletingAddressId === selectedAddressId}
+                    onClick={(e) => handleDeleteSavedAddress(selectedAddressId, e)}
+                    className="px-3 py-1.5 bg-white hover:bg-red-600 hover:text-white border-2 border-red-600 text-red-600 text-[11px] font-extrabold uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-40"
+                  >
+                    {deletingAddressId === selectedAddressId ? "..." : "Delete"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAddNewAddress}
+                    className="px-3 py-1.5 bg-white hover:bg-black hover:text-white border-2 border-black text-[11px] font-extrabold uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    + New
+                  </button>
+                </div>
               </div>
             )}
 
