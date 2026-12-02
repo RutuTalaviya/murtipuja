@@ -10,6 +10,7 @@ const { syncExpiredPromotions } = require("../utils/promotionExpirySync");
 const { sendWhatsAppMessage, sendWhatsAppTemplate } = require("../utils/whatsappService");
 const { sendOrderConfirmationEmail, sendOrderStatusEmail } = require("../utils/emailService");
 const { checkDelhiveryPincode } = require("../utils/delhivery");
+const { validateAddressAndServiceability, PINCODE_REGEX } = require("../utils/addressValidation");
 
 /**
  * Automated WhatsApp Notification Dispatcher for Order Lifecycle Milestones
@@ -133,6 +134,28 @@ async function createOrder(req, res, next) {
       return res.status(400).json({
         message: "You must acknowledge and agree to the unboxing video policy.",
       });
+    }
+
+    if (!shippingAddress) {
+      return res.status(400).json({ message: "Shipping address is required." });
+    }
+
+    const shippingValidation = await validateAddressAndServiceability({
+      addressLine1: shippingAddress.addressLine1,
+      city: shippingAddress.city,
+      state: shippingAddress.state,
+      pincode: shippingAddress.pincode,
+      phone: shippingAddress.phone || req.user?.phone,
+      requirePhone: true,
+    });
+    if (!shippingValidation.valid) {
+      return res.status(400).json({ message: shippingValidation.message });
+    }
+    shippingAddress.pincode = shippingValidation.cleanPin;
+    shippingAddress.phone = shippingValidation.cleanPhone;
+
+    if (billingAddress && billingAddress.pincode && !PINCODE_REGEX.test(String(billingAddress.pincode).trim())) {
+      return res.status(400).json({ message: "Please enter a valid 6-digit Indian billing PIN code." });
     }
 
     // 1. Fetch user's cart

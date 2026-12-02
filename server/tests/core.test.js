@@ -7,6 +7,7 @@ const { generateOtp, hashOtp, compareOtp } = require("../utils/otpService");
 const { sendEmail } = require("../utils/emailService");
 const { checkDelhiveryPincode } = require("../utils/delhivery");
 const { sanitizeTemplateValue } = require("../utils/whatsappService");
+const { validateAddressAndServiceability } = require("../utils/addressValidation");
 
 test("OTP generation, hashing, and comparison", async () => {
   const otp = generateOtp();
@@ -72,5 +73,37 @@ test("WhatsApp template sanitizer strips newlines and tabs for MSG91", () => {
   const cleaned = sanitizeTemplateValue("Hi Rutu,\n\nYou added \"Shiva\" to cart.\n\nLink: https://murtipuja.com/cart");
   assert.equal(/[\r\n\t]/.test(cleaned), false);
   assert.equal(cleaned, 'Hi Rutu, You added "Shiva" to cart. Link: https://murtipuja.com/cart');
+});
+
+test("Address validation rejects 5-digit PIN 12345, leading-zero PIN, and invalid mobile", async () => {
+  const badPin5 = await validateAddressAndServiceability({
+    addressLine1: "Test Road",
+    city: "Surat",
+    state: "Gujarat",
+    pincode: "12345",
+    phone: "9876543210",
+    requirePhone: true,
+  });
+  assert.equal(badPin5.valid, false);
+
+  const badPinZero = await validateAddressAndServiceability({
+    addressLine1: "Test Road",
+    city: "Surat",
+    state: "Gujarat",
+    pincode: "012345",
+    phone: "9876543210",
+    requirePhone: true,
+  });
+  assert.equal(badPinZero.valid, false);
+
+  const badPhone = await validateAddressAndServiceability({
+    addressLine1: "Test Road",
+    city: "Surat",
+    state: "Gujarat",
+    pincode: "394101",
+    phone: "12345",
+    requirePhone: true,
+  });
+  assert.equal(badPhone.valid, false);
 });
 

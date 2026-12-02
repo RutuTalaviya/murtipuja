@@ -8,7 +8,7 @@ import ImageWithSkeleton from "@/components/ImageWithSkeleton";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import ReturnPolicyModal from "@/components/ReturnPolicyModal";
-import api, { sendOtp, verifyOtp, getActiveCoupons, getActiveOffers, addAddress } from "@/lib/api";
+import api, { sendOtp, verifyOtp, getActiveCoupons, getActiveOffers, addAddress, checkPincodeServiceability } from "@/lib/api";
 
 const STATES = [
   "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa",
@@ -95,6 +95,47 @@ export default function CheckoutPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [checkoutLoading, setCheckoutLoading] = useState(false);
   const [checkoutError, setCheckoutError] = useState("");
+  const [pinCheckState, setPinCheckState] = useState({ loading: false, pincode: "", result: null, error: "" });
+
+  // Live pincode serviceability check whenever shipping pincode reaches 6 digits
+  useEffect(() => {
+    const pin = (shippingAddress.pincode || "").trim();
+    if (!pin) {
+      setPinCheckState({ loading: false, pincode: "", result: null, error: "" });
+      return;
+    }
+    if (!/^[1-9]\d{5}$/.test(pin)) {
+      setPinCheckState({
+        loading: false,
+        pincode: pin,
+        result: null,
+        error: pin.length === 6 ? "Invalid PIN code (cannot start with 0)." : "",
+      });
+      return;
+    }
+
+    let cancelled = false;
+    setPinCheckState((prev) => ({ ...prev, loading: true, error: "" }));
+    checkPincodeServiceability(pin)
+      .then((res) => {
+        if (!cancelled) {
+          setPinCheckState({ loading: false, pincode: pin, result: res.data, error: "" });
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setPinCheckState({
+            loading: false,
+            pincode: pin,
+            result: null,
+            error: err.response?.data?.message || "Could not verify PIN code serviceability.",
+          });
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shippingAddress.pincode]);
 
   // Extract from calculations
   const shippingFee = calculations.shippingFee;
@@ -170,6 +211,17 @@ export default function CheckoutPage() {
   }
 
   async function handleSaveAddressDirectly() {
+    const cleanPhone = (recipientPhone || user?.phone || phone || "").replace(/\D/g, "").slice(-10);
+    const cleanPin = shippingAddress.pincode.trim();
+
+    if (!(recipientName || user?.name || "").trim()) {
+      setSaveAddressMessage("Please enter Recipient Full Name.");
+      return;
+    }
+    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
+      setSaveAddressMessage("Please enter a valid 10-digit Indian mobile number.");
+      return;
+    }
     if (!shippingAddress.addressLine1.trim()) {
       setSaveAddressMessage("Please enter Address Line 1.");
       return;
@@ -182,8 +234,8 @@ export default function CheckoutPage() {
       setSaveAddressMessage("Please select State.");
       return;
     }
-    if (!/^\d{6}$/.test(shippingAddress.pincode.trim())) {
-      setSaveAddressMessage("Please enter a valid 6-digit PIN code.");
+    if (!/^[1-9]\d{5}$/.test(cleanPin)) {
+      setSaveAddressMessage("Please enter a valid 6-digit Indian PIN code.");
       return;
     }
 
@@ -195,15 +247,22 @@ export default function CheckoutPage() {
     setSaveAddressLoading(true);
     setSaveAddressMessage("");
     try {
+      const pinRes = await checkPincodeServiceability(cleanPin);
+      if (!pinRes.data?.serviceable) {
+        setSaveAddressMessage(`Delivery is not serviceable at PIN code ${cleanPin}. Please enter a valid serviceable PIN.`);
+        setSaveAddressLoading(false);
+        return;
+      }
+
       const payload = {
         fullName: (recipientName || user?.name || "Customer").trim(),
-        phone: (recipientPhone || user?.phone || phone || "").trim(),
+        phone: cleanPhone,
         label: addressLabel || "Home",
         addressLine1: shippingAddress.addressLine1.trim(),
         addressLine2: (shippingAddress.addressLine2 || "").trim(),
         city: shippingAddress.city.trim(),
         state: shippingAddress.state.trim(),
-        pincode: shippingAddress.pincode.trim(),
+        pincode: cleanPin,
         isDefault: !user.addresses || user.addresses.length === 0,
       };
       const res = await addAddress(payload);
@@ -320,31 +379,65 @@ export default function CheckoutPage() {
     }
   }
 
-  // Validate form before open modal
-  function handlePlaceOrderClick(e) {
+  // Validate form and PIN serviceability before opening modal
+  async function handlePlaceOrderClick(e) {
     e.preventDefault();
     setCheckoutError("");
 
     if (!user) {
-      setCheckoutError("Please verify your phone number to continue.");
+      setCheckoutError("Please verify your phone number via OTP to continue.");
       return;
     }
 
+    const cleanRecipientPhone = (recipientPhone || user?.phone || phone || "").replace(/\D/g, "").slice(-10);
+    if (!(recipientName || user?.name || "").trim()) {
+      setCheckoutError("Please enter the recipient's full name.");
+      return;
+    }
+    if (!/^[6-9]\d{9}$/.test(cleanRecipientPhone)) {
+      setCheckoutError("Please enter a valid 10-digit Indian delivery mobile number.");
+      return;
+    }
+
+    const cleanPin = (shippingAddress.pincode || "").trim();
     if (
-      !shippingAddress.addressLine1 ||
-      !shippingAddress.city ||
-      !shippingAddress.state ||
-      !shippingAddress.pincode
+      !shippingAddress.addressLine1?.trim() ||
+      !shippingAddress.city?.trim() ||
+      !shippingAddress.state?.trim() ||
+      !cleanPin
     ) {
       setCheckoutError("Please fill out the complete shipping address.");
       return;
     }
 
-    if (
-      !sameAsBilling &&
-      (!billingAddress.addressLine1 || !billingAddress.city || !billingAddress.state || !billingAddress.pincode)
-    ) {
-      setCheckoutError("Please fill out the complete billing address.");
+    if (!/^[1-9]\d{5}$/.test(cleanPin)) {
+      setCheckoutError("Please enter a valid 6-digit Indian PIN code (e.g. 394101).");
+      return;
+    }
+
+    if (!sameAsBilling) {
+      const cleanBillingPin = (billingAddress.pincode || "").trim();
+      if (!billingAddress.addressLine1?.trim() || !billingAddress.city?.trim() || !billingAddress.state?.trim()) {
+        setCheckoutError("Please fill out the complete billing address.");
+        return;
+      }
+      if (!/^[1-9]\d{5}$/.test(cleanBillingPin)) {
+        setCheckoutError("Please enter a valid 6-digit Indian billing PIN code.");
+        return;
+      }
+    }
+
+    try {
+      const pinRes =
+        pinCheckState.pincode === cleanPin && pinCheckState.result
+          ? { data: pinCheckState.result }
+          : await checkPincodeServiceability(cleanPin);
+      if (!pinRes.data?.serviceable) {
+        setCheckoutError(`Delivery is currently not available at PIN code ${cleanPin}. Please enter a valid serviceable Indian PIN code.`);
+        return;
+      }
+    } catch (err) {
+      setCheckoutError(err.response?.data?.message || "Could not verify delivery PIN code. Please check and try again.");
       return;
     }
 
@@ -598,9 +691,6 @@ export default function CheckoutPage() {
                   </form>
                 )}
                 {authError && <p className="text-red-600 text-xs mt-1 font-semibold">{authError}</p>}
-                <p className="text-[10.5px] text-neutral-500 bg-neutral-50 p-2.5 border border-neutral-200 rounded-none font-semibold">
-                  💡 <strong>Demo tip:</strong> OTP will be logged inside the Server backend console since the MSG91 API key is empty.
-                </p>
               </div>
             )}
           </div>
@@ -865,6 +955,27 @@ export default function CheckoutPage() {
                     />
                   </div>
                 </div>
+
+                {/* Live Pincode Serviceability Feedback */}
+                {pinCheckState.loading && (
+                  <p className="text-[11px] font-bold text-neutral-500">Checking delivery serviceability for PIN {shippingAddress.pincode}...</p>
+                )}
+                {!pinCheckState.loading && pinCheckState.error && (
+                  <p className="text-[11px] font-bold text-red-600 bg-red-50 border border-red-200 px-3 py-2">{pinCheckState.error}</p>
+                )}
+                {!pinCheckState.loading && pinCheckState.result && (
+                  <p
+                    className={`text-[11px] font-bold px-3 py-2 border ${
+                      pinCheckState.result.serviceable
+                        ? "bg-green-50 border-green-200 text-green-800"
+                        : "bg-red-50 border-red-200 text-red-800"
+                    }`}
+                  >
+                    {pinCheckState.result.serviceable
+                      ? `✓ Deliverable to ${pinCheckState.result.pincode}${pinCheckState.result.city ? ` (${pinCheckState.result.city})` : ""}${pinCheckState.result.estimatedDays ? ` · Est. ${pinCheckState.result.estimatedDays}` : ""}`
+                      : `✕ Delivery unavailable at PIN code ${pinCheckState.result.pincode}. Please enter a valid Indian PIN.`}
+                  </p>
+                )}
 
                 {/* Save Address to Account Controls */}
                 <div className="pt-3 border-t border-neutral-200 space-y-3">

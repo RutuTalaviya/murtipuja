@@ -96,8 +96,8 @@ export default function SavedAddressesPage() {
       setFormError("City is required.");
       return;
     }
-    if (!/^\d{6}$/.test(formData.pincode.trim())) {
-      setFormError("Please enter a valid 6-digit Indian PIN code.");
+    if (!/^[1-9]\d{5}$/.test(formData.pincode.trim())) {
+      setFormError("Please enter a valid 6-digit Indian PIN code (cannot start with 0).");
       return;
     }
 

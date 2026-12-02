@@ -3,6 +3,7 @@ const Otp = require("../models/Otp");
 const Product = require("../models/Product");
 const generateToken = require("../utils/generateToken");
 const { sendWhatsAppMessage } = require("../utils/whatsappService");
+const { validateAddressAndServiceability } = require("../utils/addressValidation");
 const {
   generateOtp,
   hashOtp,
@@ -280,8 +281,16 @@ async function addAddress(req, res, next) {
     const user = req.user;
     const { fullName, name, phone, label, addressLine1, addressLine2, city, state, pincode, isDefault } = req.body;
 
-    if (!addressLine1 || !city || !state || !pincode) {
-      return res.status(400).json({ message: "addressLine1, city, state, and pincode are required" });
+    const validation = await validateAddressAndServiceability({
+      addressLine1,
+      city,
+      state,
+      pincode,
+      phone: phone || user.phone,
+      requirePhone: true,
+    });
+    if (!validation.valid) {
+      return res.status(400).json({ message: validation.message });
     }
 
     const hasAddresses = user.addresses && user.addresses.length > 0;
@@ -295,13 +304,13 @@ async function addAddress(req, res, next) {
 
     const newAddress = {
       fullName: (fullName || name || user.name || "").trim(),
-      phone: (phone || user.phone || "").trim(),
+      phone: validation.cleanPhone || (phone || user.phone || "").trim(),
       label: label || "Home",
       addressLine1: addressLine1.trim(),
       addressLine2: (addressLine2 || "").trim(),
       city: city.trim(),
       state: state.trim(),
-      pincode: pincode.trim(),
+      pincode: validation.cleanPin,
       country: "India",
       isDefault: shouldBeDefault,
     };
@@ -334,6 +343,18 @@ async function updateAddress(req, res, next) {
       return res.status(404).json({ message: "Address not found" });
     }
 
+    const validation = await validateAddressAndServiceability({
+      addressLine1: addressLine1 !== undefined ? addressLine1 : address.addressLine1,
+      city: city !== undefined ? city : address.city,
+      state: state !== undefined ? state : address.state,
+      pincode: pincode !== undefined ? pincode : address.pincode,
+      phone: phone !== undefined ? phone : address.phone,
+      requirePhone: false,
+    });
+    if (!validation.valid) {
+      return res.status(400).json({ message: validation.message });
+    }
+
     if (isDefault) {
       user.addresses.forEach((addr) => {
         addr.isDefault = false;
@@ -342,13 +363,13 @@ async function updateAddress(req, res, next) {
     }
 
     if (fullName !== undefined || name !== undefined) address.fullName = (fullName || name || "").trim();
-    if (phone !== undefined) address.phone = phone.trim();
+    if (phone !== undefined) address.phone = validation.cleanPhone || phone.trim();
     if (label) address.label = label;
     if (addressLine1) address.addressLine1 = addressLine1.trim();
     if (addressLine2 !== undefined) address.addressLine2 = addressLine2.trim();
     if (city) address.city = city.trim();
     if (state) address.state = state.trim();
-    if (pincode) address.pincode = pincode.trim();
+    if (pincode) address.pincode = validation.cleanPin;
 
     await user.save();
 
