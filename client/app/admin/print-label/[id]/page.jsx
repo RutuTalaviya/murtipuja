@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { getOrderById } from "@/lib/api";
 
-// Pure JS Code 39 / simple 1D barcode generator component
-function Barcode({ value }) {
+// Pure JS Code 39 1D barcode generator component
+function Barcode({ value, height = 56, barWidth = 1.9, showText = false }) {
   const encodings = {
     "0": "101001101101", "1": "110101100101", "2": "101011001011", "3": "110110100101",
     "4": "101001101011", "5": "110100110101", "6": "101100110101", "7": "101001011011",
@@ -17,20 +17,18 @@ function Barcode({ value }) {
     "S": "101100110110", "T": "101011011010", "U": "110010101011", "V": "101100101011",
     "W": "110011010101", "X": "101101101001", "Y": "110010110101", "Z": "101100110101",
     "-": "100101011011", ".": "110010101101", " ": "100110101101", "*": "100101101101",
-    "$": "100100100101", "/": "100100101001", "+": "100101001001", "%": "101001001001"
+    "$": "100100100101", "/": "100100101001", "+": "100101001001", "%": "101001001001",
   };
 
   const cleanValue = `*${(value || "").toUpperCase().replace(/[^0-9A-Z\-\.\s\$\/\+\%]/g, "")}*`;
   let binaryString = "";
-  for (let char of cleanValue) {
+  for (const char of cleanValue) {
     binaryString += encodings[char] || encodings["*"];
-    binaryString += "0"; // gap between characters
+    binaryString += "0";
   }
 
   const bars = [];
   let x = 0;
-  const barWidth = 2.0;
-  const height = 48;
 
   for (let i = 0; i < binaryString.length; i++) {
     if (binaryString[i] === "1") {
@@ -60,13 +58,23 @@ function Barcode({ value }) {
     }
   }
 
-  const totalWidth = x * barWidth;
+  const totalWidth = Math.max(1, x * barWidth);
   return (
-    <div className="flex flex-col items-center justify-center mt-1">
-      <svg width={totalWidth} height={height} viewBox={`0 0 ${totalWidth} ${height}`}>
+    <div className="flex flex-col items-center justify-center w-full">
+      <svg
+        width="100%"
+        height={height}
+        viewBox={`0 0 ${totalWidth} ${height}`}
+        preserveAspectRatio="none"
+        className="max-w-full"
+      >
         {bars}
       </svg>
-      <span className="text-[9px] font-mono mt-0.5 tracking-[4px] text-black font-bold uppercase">{value}</span>
+      {showText && (
+        <span className="text-[9px] font-mono mt-0.5 tracking-[3px] text-black font-bold uppercase">
+          {value}
+        </span>
+      )}
     </div>
   );
 }
@@ -103,7 +111,6 @@ export default function PrintLabelPage() {
 
   useEffect(() => {
     if (order && !loading && !error) {
-      // Auto trigger print after layout is stable
       const timer = setTimeout(() => {
         window.print();
       }, 800);
@@ -113,8 +120,8 @@ export default function PrintLabelPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-charcoal/5 flex flex-col items-center justify-center font-sans text-charcoal">
-        <div className="w-10 h-10 border-4 border-maroon border-t-transparent rounded-full animate-spin"></div>
+      <div className="min-h-screen bg-neutral-100 flex flex-col items-center justify-center font-sans text-neutral-900">
+        <div className="w-10 h-10 border-4 border-black border-t-transparent rounded-full animate-spin" />
         <p className="mt-4 text-sm font-semibold">Generating Shipping Label...</p>
       </div>
     );
@@ -122,14 +129,14 @@ export default function PrintLabelPage() {
 
   if (error || !order) {
     return (
-      <div className="min-h-screen bg-charcoal/5 flex flex-col items-center justify-center font-sans p-6 text-center">
+      <div className="min-h-screen bg-neutral-100 flex flex-col items-center justify-center font-sans p-6 text-center">
         <div className="bg-white border border-red-200 rounded-2xl p-8 max-w-md shadow-sm">
           <p className="text-red-600 text-3xl">⚠️</p>
-          <h2 className="text-lg font-bold mt-3 text-charcoal">Error Loading Order</h2>
-          <p className="text-sm text-charcoal/70 mt-1">{error || "Order not found."}</p>
+          <h2 className="text-lg font-bold mt-3 text-neutral-900">Error Loading Order</h2>
+          <p className="text-sm text-neutral-600 mt-1">{error || "Order not found."}</p>
           <button
             onClick={() => router.push("/admin")}
-            className="mt-6 px-4 py-2 bg-maroon text-white rounded-lg text-xs font-semibold hover:bg-maroon/90 transition-all"
+            className="mt-6 px-4 py-2 bg-black text-white rounded-lg text-xs font-semibold hover:bg-neutral-800 transition-all"
           >
             Back to Dashboard
           </button>
@@ -139,36 +146,52 @@ export default function PrintLabelPage() {
   }
 
   const isPrepaid = order.paymentStatus === "paid";
-  const labelValue = order.awbNumber || order.orderNumber;
+  const awb = order.delhiveryWaybill || order.awbNumber || order.trackingId || order.orderNumber;
+  const courierLabel = (order.courierPartner || "DELHIVERY").toUpperCase();
+  const isDelhivery = courierLabel.includes("DELHIVERY");
+  const recipientName = order.shippingAddress?.fullName || order.user?.name || "Customer";
+  const city = order.shippingAddress?.city || "";
+  const state = order.shippingAddress?.state || "";
+  const pincode = order.shippingAddress?.pincode || "";
+  const routingCode = city ? `${city.slice(0, 3).toUpperCase()}/SRT` : "IN/SRT";
+
+  const createdDate = order.createdAt ? new Date(order.createdAt) : new Date();
+  const formattedDate = `${createdDate.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).replace(/ /g, "-")} | ${createdDate.toLocaleTimeString("en-IN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  })}`;
 
   return (
-    <div className="min-h-screen bg-charcoal/10 flex flex-col items-center py-8 font-sans print:bg-white print:py-0 print:min-h-0">
+    <div className="min-h-screen bg-neutral-200 flex flex-col items-center py-6 font-sans print:bg-white print:py-0 print:min-h-0">
       {/* Top Toolbar (Hidden on Print) */}
-      <div className="w-[4.2in] mb-4 flex justify-between items-center bg-white px-4 py-3 rounded-xl border border-charcoal/10 shadow-sm print:hidden">
+      <div className="w-[4in] mb-4 flex justify-between items-center bg-white px-4 py-3 rounded-xl border border-neutral-300 shadow-sm print:hidden">
         <div>
-          <h1 className="text-xs font-bold text-charcoal">Murtipuja Print Tool</h1>
-          <p className="text-[10px] text-charcoal/50">Order: {order.orderNumber}</p>
+          <h1 className="text-xs font-bold text-black">MurtiPuja Shipping Label</h1>
+          <p className="text-[10px] text-neutral-500">Order: {order.orderNumber}</p>
         </div>
         <div className="flex gap-2">
           <button
             onClick={() => window.print()}
-            className="px-3 py-1.5 bg-green-600 text-white rounded-lg text-[10px] font-bold hover:bg-green-700 transition-all flex items-center gap-1 shadow-sm"
+            className="px-3 py-1.5 bg-black text-white rounded-lg text-[10px] font-bold hover:bg-neutral-800 transition-all flex items-center gap-1 shadow-sm cursor-pointer"
           >
             🖨️ Print
           </button>
           <button
             onClick={() => window.close()}
-            className="px-3 py-1.5 bg-charcoal/10 text-charcoal rounded-lg text-[10px] font-bold hover:bg-charcoal/20 transition-all"
+            className="px-3 py-1.5 bg-neutral-100 text-black rounded-lg text-[10px] font-bold hover:bg-neutral-200 transition-all cursor-pointer"
           >
             Close
           </button>
         </div>
       </div>
 
-      {/* 4x6 Thermal Label Container */}
-      <div className="print-page w-[4in] min-h-[6in] bg-white border border-charcoal/30 shadow-md p-4 flex flex-col text-black font-sans leading-tight print:border-none print:shadow-none print:w-[4in] print:h-[6in] print:m-0 print:p-3 overflow-hidden select-none">
-        
-        {/* Style tag for print spacing overrides */}
+      {/* 4x6 Delhivery-Style Thermal Label Container */}
+      <div className="print-page w-[4in] min-h-[5.9in] bg-white border-[1.5px] border-black p-3 flex flex-col text-black font-sans leading-tight shadow-md print:shadow-none print:w-[4in] print:h-[6in] print:m-0 print:p-2.5 overflow-hidden select-none">
         <style jsx global>{`
           @media print {
             body {
@@ -190,105 +213,139 @@ export default function PrintLabelPage() {
           }
         `}</style>
 
-        {/* Brand & Payment Header */}
-        <div className="flex justify-between items-center border-2 border-black p-2 rounded-md">
-          <div className="flex flex-col">
-            <span className="font-serif text-lg font-black tracking-wide text-black leading-none">MURTIPUJA</span>
-            <span className="text-[7px] font-mono tracking-widest text-black mt-0.5">DEVOTION MEETS ART</span>
+        {/* 1. Header Logos: MURTI PUJA (Left) & DELHIVERY (Right) */}
+        <div className="flex items-center justify-between pb-2.5 border-b border-neutral-400">
+          <div className="flex flex-col leading-none font-serif tracking-wider text-neutral-800">
+            <span className="text-[12px] font-medium">MURTI</span>
+            <span className="text-[12px] font-medium pl-1">PUJA</span>
           </div>
-          <div className="flex flex-col items-end">
-            <div className={`px-3 py-1 border-2 border-black rounded font-black text-sm tracking-wider text-black uppercase ${
-              isPrepaid ? "bg-black text-white" : ""
-            }`}>
-              {isPrepaid ? "PREPAID" : "COD"}
-            </div>
-            {!isPrepaid && (
-              <span className="text-[9px] font-black text-black mt-1">
-                Collect: ₹{order.totalAmount}
+
+          {isDelhivery ? (
+            <div className="flex items-center select-none" aria-label="DELHIVERY">
+              <span className="font-black text-[22px] tracking-tighter text-black leading-none relative flex items-center">
+                <span className="relative">
+                  D
+                  <span className="absolute left-0 bottom-[1px] w-[5px] h-[5px] bg-red-600" />
+                </span>
+                ELHIVER
+                <span className="relative">
+                  Y
+                  <span className="absolute right-[1px] top-[2px] w-[4px] h-[4px] bg-red-600" />
+                </span>
               </span>
+            </div>
+          ) : (
+            <span className="font-black text-base uppercase tracking-wider text-black">
+              {courierLabel}
+            </span>
+          )}
+        </div>
+
+        {/* 2. AWB & Main Barcode Block */}
+        <div className="py-2.5 border-b border-neutral-400">
+          <p className="text-[11px] font-normal text-black mb-1.5">
+            AWB# {awb}
+          </p>
+          <div className="px-6">
+            <Barcode value={awb} height={58} barWidth={1.7} />
+          </div>
+          <div className="flex items-center justify-between text-[10px] mt-1.5">
+            <span className="font-normal">{pincode}</span>
+            <span className="font-bold">AWB# {awb}</span>
+            <span className="font-normal">{routingCode}</span>
+          </div>
+        </div>
+
+        {/* 3. Ship To (Left) & Payment / Date (Right) */}
+        <div className="grid grid-cols-12 border-b border-neutral-400">
+          <div className="col-span-7 pr-2.5 py-2 border-r border-neutral-400 space-y-0.5">
+            <p className="text-[11px] leading-snug">
+              Ship to - <strong className="font-bold text-[12px]">{recipientName}</strong>
+            </p>
+            <p className="text-[9.5px] leading-snug text-neutral-900">
+              {order.shippingAddress?.addressLine1}
+              {order.shippingAddress?.addressLine2 ? `, ${order.shippingAddress.addressLine2}` : ""}
+              {city ? `, ${city}` : ""}
+              {state ? `, ${state}` : ""}
+            </p>
+            <p className="text-[12.5px] font-bold leading-tight pt-0.5">
+              {city}{state ? ` (${state})` : ""}
+            </p>
+            <p className="text-[11px] font-bold pt-0.5">
+              PIN - {pincode}
+            </p>
+            {(order.shippingAddress?.phone || order.user?.phone) && (
+              <p className="text-[9px] text-neutral-800">
+                Ph: +91 {order.shippingAddress?.phone || order.user?.phone}
+              </p>
             )}
           </div>
-        </div>
 
-        {/* Courier Routing Info */}
-        <div className="mt-3 flex justify-between items-center text-black">
-          <div className="flex flex-col">
-            <span className="text-[8px] font-bold text-black/60 uppercase">Courier Partner</span>
-            <span className="text-xs font-black uppercase tracking-wide">
-              {order.courierPartner || "Self Deliver"}
-            </span>
-          </div>
-          <div className="flex flex-col items-end">
-            <span className="text-[8px] font-bold text-black/60 uppercase">Order Date</span>
-            <span className="text-[10px] font-bold">
-              {new Date(order.createdAt).toLocaleDateString("en-IN", {
-                day: "2-digit",
-                month: "2-digit",
-                year: "numeric"
-              })}
-            </span>
-          </div>
-        </div>
-
-        {/* Barcode Block */}
-        <div className="mt-2 py-2 border-y border-dashed border-black/50 flex flex-col items-center">
-          <Barcode value={labelValue} />
-        </div>
-
-        {/* Delivery Address (To) */}
-        <div className="mt-3 flex flex-col flex-grow text-black">
-          <span className="text-[8px] font-black text-black/60 tracking-wider">DELIVER TO:</span>
-          <span className="text-xs font-black uppercase mt-0.5 text-black">
-            {order.user?.name || "Customer"}
-          </span>
-          <span className="text-[13px] font-black mt-0.5 block">
-            📞 +91 {order.shippingAddress?.phone || order.user?.phone || ""}
-          </span>
-          <div className="text-[10px] font-bold mt-1 uppercase leading-snug text-black flex-grow">
-            <p>{order.shippingAddress?.addressLine1}</p>
-            {order.shippingAddress?.addressLine2 && <p>{order.shippingAddress.addressLine2}</p>}
-            <p className="mt-0.5">
-              {order.shippingAddress?.city}, {order.shippingAddress?.state} - <span className="text-xs font-black">{order.shippingAddress?.pincode}</span>
+          <div className="col-span-5 pl-2.5 py-2 flex flex-col justify-start">
+            <p className="text-[10.5px] font-bold">
+              {isPrepaid ? "Pre-paid - Surface" : "COD - Surface"}
             </p>
-            <p className="text-[8px] mt-0.5 font-black text-black/80">India</p>
+            <p className="text-[11px] font-bold mt-0.5">
+              INR {order.totalAmount}
+            </p>
+            <p className="text-[8.5px] text-neutral-800 mt-0.5">
+              Inv# {order.orderNumber}
+            </p>
+            <div className="border-t border-neutral-300 my-2" />
+            <p className="text-[10px] font-bold">Date</p>
+            <p className="text-[9px] text-neutral-900 mt-0.5">{formattedDate}</p>
           </div>
         </div>
 
-        {/* Return Address (From) */}
-        <div className="mt-3 pt-2 border-t border-black/50 text-black">
-          <div className="flex justify-between text-[8px] font-black text-black/60">
-            <span>RETURN ADDRESS:</span>
-            <span>ORDER ID: {order.orderNumber}</span>
+        {/* 4. Seller Address (Left) & Order Barcode (Right) */}
+        <div className="grid grid-cols-12 border-b border-neutral-400">
+          <div className="col-span-6 pr-2 py-2 border-r border-neutral-400">
+            <p className="text-[10px] leading-snug">
+              Seller:<strong className="font-bold">MurtiPuja</strong>
+            </p>
+            <p className="text-[9px] leading-snug text-neutral-900 mt-0.5">
+              C-504, stair no. -1, Yamuna Palace, Satellite Rd, Sudama Chowk, Mota Varachha
+            </p>
           </div>
-          <div className="text-[9px] font-bold leading-tight mt-0.5">
-            <span className="font-extrabold uppercase">Murtipuja Studio</span>, C-504, stair no. -1, Yamuna Palace, Satellite Rd, Sudama Chowk, Mota Varachha, Surat, Gujarat - 394101. (Ph: +91 88664 45729)
+
+          <div className="col-span-6 pl-2 py-2 flex flex-col justify-center">
+            <p className="text-[11px] font-normal text-black mb-1">{order.orderNumber}</p>
+            <Barcode value={order.orderNumber} height={36} barWidth={1.3} />
           </div>
         </div>
 
-        {/* Packing Slip Details (Warehouse helper) */}
-        <div className="mt-3 pt-2 border-t-2 border-black text-black">
-          <span className="text-[8px] font-black text-black/60 tracking-wider block mb-1">PACKING LIST / ITEM DETAILS:</span>
-          <table className="w-full text-left text-[9px] font-bold border-collapse">
+        {/* 5. Product Table */}
+        <div className="py-2 flex-1">
+          <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-black text-black/70">
-                <th className="pb-0.5 font-bold">Item Description</th>
-                <th className="pb-0.5 text-center font-bold">Finish</th>
-                <th className="pb-0.5 text-center font-bold">Qty</th>
+              <tr className="border-b border-neutral-400 text-[9.5px] font-bold text-black">
+                <th className="pb-1 font-bold">Product Name</th>
+                <th className="pb-1 text-right font-bold w-10">Qty.</th>
+                <th className="pb-1 text-right font-bold w-12">Price</th>
+                <th className="pb-1 text-right font-bold w-12">Total</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-black/20">
-              {order.items?.map((item) => (
-                <tr key={item._id} className="text-black">
-                  <td className="py-1 uppercase">
-                    <p className="font-extrabold leading-none">{item.title}</p>
-                    <p className="text-[8px] font-mono text-black/70 mt-0.5 leading-none">SKU: {item.variantSku} | Size: {item.size}</p>
+            <tbody>
+              {order.items?.map((item, idx) => (
+                <tr key={item._id || idx} className="text-[9.5px] text-black align-top">
+                  <td className="py-1 pr-2">
+                    {item.title} ({[item.size, item.finish].filter(Boolean).join("/")}) x{item.quantity}
                   </td>
-                  <td className="py-1 text-center uppercase text-[8px]">{item.finish}</td>
-                  <td className="py-1 text-center font-extrabold text-xs">{item.quantity}</td>
+                  <td className="py-1 text-right">{item.quantity}</td>
+                  <td className="py-1 text-right">{item.price}</td>
+                  <td className="py-1 text-right">{item.price * item.quantity}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </div>
+
+        {/* 6. Footer Return Address & Page */}
+        <div className="mt-auto pt-1.5 border-t border-neutral-400 flex items-end justify-between gap-2 text-[8.5px] text-neutral-900">
+          <p className="leading-snug flex-1">
+            Return Address: C-504, stair no. -1, Yamuna Palace, Satellite Rd, Sudama Chowk, Mota Varachha
+          </p>
+          <span className="shrink-0 whitespace-nowrap">Page 1 of 1</span>
         </div>
       </div>
     </div>
