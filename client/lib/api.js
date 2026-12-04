@@ -129,6 +129,7 @@ export const submitReturnRequest = (id, payload) =>
 
 // Admin Control Panel
 export const getAdminDashboard = (params) => api.get("/api/admin/dashboard", { params });
+export const getAdminRefundReport = (params) => api.get("/api/admin/refund-report", { params });
 export const getAdminOrders = () => api.get("/api/admin/orders");
 export const confirmAllOrders = () => api.put("/api/admin/orders/confirm-all");
 export const getAdminCombos = () => api.get("/api/admin/combos");

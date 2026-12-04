@@ -3444,9 +3444,20 @@ export default function AdminPage() {
                 })()}
 
                 <div className="pt-3 border-t border-slate-200 space-y-2">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-charcoal/50">
-                    Refunds in Selected Period
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[10px] font-black uppercase tracking-widest text-charcoal/50">
+                      Refunds in Selected Period
+                    </p>
+                    <Link
+                      href={(() => {
+                        const qs = new URLSearchParams(buildRefundRangeParams()).toString();
+                        return `/admin/refund-report${qs ? `?${qs}` : ""}`;
+                      })()}
+                      className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-maroon/10 text-maroon hover:bg-maroon hover:text-white transition-colors inline-flex items-center gap-1"
+                    >
+                      Full Report →
+                    </Link>
+                  </div>
                   {(() => {
                     const list = stats.periodRecentRefunds ?? stats.recentRefunds ?? [];
                     if (list.length === 0) {

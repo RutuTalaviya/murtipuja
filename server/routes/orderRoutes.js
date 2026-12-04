@@ -14,6 +14,7 @@ const {
   reviewReturnRequest,
   markReturnReceived,
   getAdminDashboard,
+  getAdminRefundReport,
   handleShiprocketWebhook,
   syncOrderShipping,
   pushOrderToShiprocket,
@@ -59,6 +60,7 @@ router.post("/admin/orders/:id/cancel", protect, adminOnly, adminCancelOrderHand
 router.put("/orders/:id/return-request/review", protect, adminOnly, reviewReturnRequest);
 router.put("/orders/:id/return-request/receive", protect, adminOnly, markReturnReceived);
 router.get("/admin/dashboard", protect, adminOnly, getAdminDashboard);
+router.get("/admin/refund-report", protect, adminOnly, getAdminRefundReport);
 
 // Shiprocket Shipping
 router.post("/admin/orders/:id/sync-shipping", protect, adminOnly, syncOrderShipping);
