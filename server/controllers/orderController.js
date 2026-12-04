@@ -1301,21 +1301,7 @@ async function getAdminDashboard(req, res, next) {
       partialOrExchange: { count: 0, amount: 0 },
     };
 
-    // Prepare last 6 months buckets
-    const monthBuckets = [];
-    const bucketMap = new Map();
-    const now = new Date();
-    for (let i = 5; i >= 0; i -= 1) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      const label = d.toLocaleDateString("en-IN", { month: "short", year: "2-digit" });
-      const bucket = { key, label, count: 0, amount: 0 };
-      monthBuckets.push(bucket);
-      bucketMap.set(key, bucket);
-    }
-
-    const recentRefunds = [];
-
+    const normalizedRefunds = [];
     for (const o of refundOrders) {
       let refundAmt = 0;
       let refundType = "cancelled";
@@ -1354,26 +1340,120 @@ async function getAdminDashboard(req, res, next) {
       totalRefundAmount += refundAmt;
 
       const dt = new Date(refundDate || o.createdAt);
-      const bucketKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+      const validDt = Number.isNaN(dt.getTime()) ? new Date(o.createdAt) : dt;
+
+      normalizedRefunds.push({
+        _id: o._id,
+        orderNumber: o.orderNumber,
+        customerName: o.shippingAddress?.fullName || o.user?.name || "Customer",
+        phone: o.shippingAddress?.phone || o.user?.phone || "",
+        refundAmount: refundAmt,
+        refundType,
+        refundId,
+        refundDate: validDt,
+      });
+    }
+
+    const parseMonthParam = (val) => {
+      if (!val || typeof val !== "string") return null;
+      const m = val.trim().match(/^(\d{4})-(\d{2})(?:-\d{2})?$/);
+      if (!m) return null;
+      const y = Number(m[1]);
+      const mo = Number(m[2]) - 1;
+      if (!Number.isFinite(y) || mo < 0 || mo > 11) return null;
+      return new Date(y, mo, 1);
+    };
+
+    const now = new Date();
+    const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthsQuery = String(req.query.months || "6").toLowerCase().trim();
+    const parsedFrom = parseMonthParam(req.query.from);
+    const parsedTo = parseMonthParam(req.query.to);
+
+    let startMonthDate;
+    let endMonthDate = currentMonthStart;
+    let rangeLabel = "Last 6 Months";
+
+    if (parsedFrom && parsedTo) {
+      startMonthDate = parsedFrom <= parsedTo ? parsedFrom : parsedTo;
+      endMonthDate = parsedFrom <= parsedTo ? parsedTo : parsedFrom;
+      const totalMonthsDiff =
+        (endMonthDate.getFullYear() - startMonthDate.getFullYear()) * 12 +
+        (endMonthDate.getMonth() - startMonthDate.getMonth()) +
+        1;
+      if (totalMonthsDiff > 60) {
+        startMonthDate = new Date(endMonthDate.getFullYear(), endMonthDate.getMonth() - 59, 1);
+      }
+      const fromLbl = startMonthDate.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+      const toLbl = endMonthDate.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+      rangeLabel = fromLbl === toLbl ? fromLbl : `${fromLbl} – ${toLbl}`;
+    } else if (monthsQuery === "all") {
+      if (normalizedRefunds.length > 0) {
+        let minDt = normalizedRefunds[0].refundDate;
+        for (const r of normalizedRefunds) {
+          if (r.refundDate < minDt) minDt = r.refundDate;
+        }
+        startMonthDate = new Date(minDt.getFullYear(), minDt.getMonth(), 1);
+        const totalMonthsDiff =
+          (endMonthDate.getFullYear() - startMonthDate.getFullYear()) * 12 +
+          (endMonthDate.getMonth() - startMonthDate.getMonth()) +
+          1;
+        if (totalMonthsDiff < 6) {
+          startMonthDate = new Date(endMonthDate.getFullYear(), endMonthDate.getMonth() - 5, 1);
+        } else if (totalMonthsDiff > 60) {
+          startMonthDate = new Date(endMonthDate.getFullYear(), endMonthDate.getMonth() - 59, 1);
+        }
+      } else {
+        startMonthDate = new Date(endMonthDate.getFullYear(), endMonthDate.getMonth() - 5, 1);
+      }
+      rangeLabel = "All Time";
+    } else {
+      const monthCount = Math.min(36, Math.max(1, parseInt(monthsQuery, 10) || 6));
+      startMonthDate = new Date(endMonthDate.getFullYear(), endMonthDate.getMonth() - (monthCount - 1), 1);
+      rangeLabel = `Last ${monthCount} Months`;
+    }
+
+    const monthBuckets = [];
+    const bucketMap = new Map();
+    const cursor = new Date(startMonthDate.getFullYear(), startMonthDate.getMonth(), 1);
+    while (cursor <= endMonthDate) {
+      const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, "0")}`;
+      const label = cursor.toLocaleDateString("en-IN", { month: "short", year: "2-digit" });
+      const bucket = { key, label, count: 0, amount: 0 };
+      monthBuckets.push(bucket);
+      bucketMap.set(key, bucket);
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+
+    let periodRefundCount = 0;
+    let periodRefundAmount = 0;
+    const periodRefundBreakdown = {
+      cancelled: { count: 0, amount: 0 },
+      returned: { count: 0, amount: 0 },
+      partialOrExchange: { count: 0, amount: 0 },
+    };
+    const recentRefunds = normalizedRefunds.slice(0, 10);
+    const periodRecentRefunds = [];
+
+    for (const r of normalizedRefunds) {
+      const bucketKey = `${r.refundDate.getFullYear()}-${String(r.refundDate.getMonth() + 1).padStart(2, "0")}`;
       const bucket = bucketMap.get(bucketKey);
       if (bucket) {
         bucket.count += 1;
-        bucket.amount += refundAmt;
-      }
-
-      if (recentRefunds.length < 10) {
-        recentRefunds.push({
-          _id: o._id,
-          orderNumber: o.orderNumber,
-          customerName: o.shippingAddress?.fullName || o.user?.name || "Customer",
-          phone: o.shippingAddress?.phone || o.user?.phone || "",
-          refundAmount: refundAmt,
-          refundType,
-          refundId,
-          refundDate,
-        });
+        bucket.amount += r.refundAmount;
+        periodRefundCount += 1;
+        periodRefundAmount += r.refundAmount;
+        if (periodRefundBreakdown[r.refundType]) {
+          periodRefundBreakdown[r.refundType].count += 1;
+          periodRefundBreakdown[r.refundType].amount += r.refundAmount;
+        }
+        if (periodRecentRefunds.length < 25) {
+          periodRecentRefunds.push(r);
+        }
       }
     }
+
+    const formatMonthIso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 
     return res.status(200).json({
       totalRevenue,
@@ -1383,8 +1463,18 @@ async function getAdminDashboard(req, res, next) {
       totalRefundCount,
       totalRefundAmount,
       refundBreakdown,
+      periodRefundCount,
+      periodRefundAmount,
+      periodRefundBreakdown,
       refundChartMonthly: monthBuckets,
       recentRefunds,
+      periodRecentRefunds,
+      refundPeriodRange: {
+        months: parsedFrom && parsedTo ? "custom" : monthsQuery === "all" ? "all" : String(monthBuckets.length),
+        from: formatMonthIso(startMonthDate),
+        to: formatMonthIso(endMonthDate),
+        label: rangeLabel,
+      },
     });
   } catch (error) {
     next(error);

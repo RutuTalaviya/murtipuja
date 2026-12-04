@@ -336,6 +336,17 @@ export default function AdminPage() {
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [refundChartMetric, setRefundChartMetric] = useState("amount"); // "amount" | "count"
+  const [refundRangeMode, setRefundRangeMode] = useState("6"); // "6" | "12" | "all" | "custom"
+  const [refundFromMonth, setRefundFromMonth] = useState(() => {
+    const d = new Date();
+    d.setMonth(d.getMonth() - 11);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  });
+  const [refundToMonth, setRefundToMonth] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  });
+  const [refundRangeLoading, setRefundRangeLoading] = useState(false);
 
   async function handleInquiryStatusChange(inquiryId, newStatus) {
     setActionError("");
@@ -506,10 +517,33 @@ export default function AdminPage() {
     }
   }
 
+  function buildRefundRangeParams(mode = refundRangeMode, customFrom = refundFromMonth, customTo = refundToMonth) {
+    if (mode === "custom" && customFrom && customTo) {
+      return { from: customFrom, to: customTo };
+    }
+    if (mode === "all") return { months: "all" };
+    if (mode === "12") return { months: "12" };
+    return { months: "6" };
+  }
+
+  async function handleFetchRefundRange(mode, customFrom = refundFromMonth, customTo = refundToMonth) {
+    setRefundRangeMode(mode);
+    if (mode === "custom" && (!customFrom || !customTo)) return;
+    setRefundRangeLoading(true);
+    try {
+      const res = await getAdminDashboard(buildRefundRangeParams(mode, customFrom, customTo));
+      if (res?.data) setStats(res.data);
+    } catch (err) {
+      console.error("Failed to fetch refund range:", err);
+    } finally {
+      setRefundRangeLoading(false);
+    }
+  }
+
   function fetchDashboardData() {
     setLoading(true);
     Promise.all([
-      getAdminDashboard(),
+      getAdminDashboard(buildRefundRangeParams()),
       getAdminOrders(),
       getCategories(),
       getFinishes(),
@@ -3202,42 +3236,121 @@ export default function AdminPage() {
             {/* Refund Chart & Breakdown */}
             <div className="grid lg:grid-cols-12 gap-6">
               {/* Monthly Refund Bar Chart */}
-              <div className="lg:col-span-8 bg-white/80 backdrop-blur-md p-6 rounded-2xl border border-charcoal/10 shadow-sm space-y-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="lg:col-span-8 bg-white/80 backdrop-blur-md p-6 rounded-2xl border border-charcoal/10 shadow-sm space-y-4">
+                <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
                   <div>
                     <h3 className="font-display text-lg text-maroon font-bold flex items-center gap-2">
-                      📊 Refund Analytics Chart (Last 6 Months)
+                      📊 Refund Analytics Chart ({stats.refundPeriodRange?.label || "Last 6 Months"})
                     </h3>
                     <p className="text-xs text-charcoal/60">
-                      Total refunded: <strong className="text-rose-700">₹{stats.totalRefundAmount || 0}</strong> across{" "}
-                      <strong className="text-charcoal">{stats.totalRefundCount || 0}</strong> refund(s)
+                      Period refunded:{" "}
+                      <strong className="text-rose-700">
+                        ₹{stats.periodRefundAmount ?? stats.totalRefundAmount ?? 0}
+                      </strong>{" "}
+                      across{" "}
+                      <strong className="text-charcoal">
+                        {stats.periodRefundCount ?? stats.totalRefundCount ?? 0}
+                      </strong>{" "}
+                      refund(s)
+                      <span className="text-charcoal/40"> · All-time: ₹{stats.totalRefundAmount || 0}</span>
                     </p>
                   </div>
-                  <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 self-start sm:self-auto">
-                    <button
-                      type="button"
-                      onClick={() => setRefundChartMetric("amount")}
-                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
-                        refundChartMetric === "amount"
-                          ? "bg-maroon text-white shadow-2xs"
-                          : "text-charcoal/70 hover:text-black"
-                      }`}
-                    >
-                      Amount (₹)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setRefundChartMetric("count")}
-                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
-                        refundChartMetric === "count"
-                          ? "bg-maroon text-white shadow-2xs"
-                          : "text-charcoal/70 hover:text-black"
-                      }`}
-                    >
-                      Count
-                    </button>
+
+                  <div className="flex flex-wrap items-center gap-2 self-start xl:self-auto">
+                    {/* Period Selector */}
+                    <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+                      {[
+                        { id: "6", label: "6M" },
+                        { id: "12", label: "12M" },
+                        { id: "all", label: "All" },
+                        { id: "custom", label: "Custom" },
+                      ].map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={refundRangeLoading}
+                          onClick={() => {
+                            if (opt.id === "custom") {
+                              setRefundRangeMode("custom");
+                            } else {
+                              handleFetchRefundRange(opt.id);
+                            }
+                          }}
+                          className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                            refundRangeMode === opt.id
+                              ? "bg-charcoal text-white shadow-2xs"
+                              : "text-charcoal/70 hover:text-black"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Metric Selector */}
+                    <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1">
+                      <button
+                        type="button"
+                        onClick={() => setRefundChartMetric("amount")}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                          refundChartMetric === "amount"
+                            ? "bg-maroon text-white shadow-2xs"
+                            : "text-charcoal/70 hover:text-black"
+                        }`}
+                      >
+                        Amount (₹)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRefundChartMetric("count")}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                          refundChartMetric === "count"
+                            ? "bg-maroon text-white shadow-2xs"
+                            : "text-charcoal/70 hover:text-black"
+                        }`}
+                      >
+                        Count
+                      </button>
+                    </div>
                   </div>
                 </div>
+
+                {refundRangeMode === "custom" && (
+                  <div className="flex flex-wrap items-end gap-3 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <div>
+                      <label className="block text-[10px] font-black uppercase tracking-wider text-charcoal/60 mb-1">
+                        From Month
+                      </label>
+                      <input
+                        type="month"
+                        value={refundFromMonth}
+                        max={refundToMonth || undefined}
+                        onChange={(e) => setRefundFromMonth(e.target.value)}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-charcoal"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-black uppercase tracking-wider text-charcoal/60 mb-1">
+                        To Month
+                      </label>
+                      <input
+                        type="month"
+                        value={refundToMonth}
+                        min={refundFromMonth || undefined}
+                        onChange={(e) => setRefundToMonth(e.target.value)}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-charcoal"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      disabled={refundRangeLoading || !refundFromMonth || !refundToMonth}
+                      onClick={() => handleFetchRefundRange("custom", refundFromMonth, refundToMonth)}
+                      className="px-4 py-1.5 rounded-lg bg-maroon text-white text-xs font-bold hover:bg-maroon/90 disabled:opacity-50 cursor-pointer"
+                    >
+                      {refundRangeLoading ? "Loading..." : "Apply Range"}
+                    </button>
+                  </div>
+                )}
 
                 {(() => {
                   const monthly = stats.refundChartMonthly || [];
@@ -3246,15 +3359,19 @@ export default function AdminPage() {
                     ...monthly.map((m) => (refundChartMetric === "amount" ? m.amount : m.count))
                   );
                   return (
-                    <div className="pt-2">
-                      <div className="h-52 flex items-end justify-between gap-3 border-b border-slate-200 pb-3 px-2 bg-slate-50/50 rounded-xl pt-6">
+                    <div className="pt-1 overflow-x-auto">
+                      <div
+                        className={`h-52 flex items-end justify-between gap-2.5 border-b border-slate-200 pb-3 px-3 bg-slate-50/50 rounded-xl pt-6 ${
+                          monthly.length > 8 ? "min-w-max" : "w-full"
+                        } ${refundRangeLoading ? "opacity-60" : ""}`}
+                      >
                         {monthly.map((m) => {
                           const val = refundChartMetric === "amount" ? m.amount : m.count;
                           const heightPct = val > 0 ? Math.max(10, Math.round((val / maxVal) * 100)) : 3;
                           return (
                             <div
                               key={m.key}
-                              className="flex-1 h-full flex flex-col items-center justify-end gap-1.5 group"
+                              className="flex-1 min-w-[46px] h-full flex flex-col items-center justify-end gap-1.5 group"
                               title={`${m.label}: ${m.count} refund(s) · ₹${m.amount}`}
                             >
                               <span className="text-[10px] font-extrabold text-charcoal/80 whitespace-nowrap">
@@ -3270,7 +3387,7 @@ export default function AdminPage() {
                                   }`}
                                 />
                               </div>
-                              <span className="text-[10px] font-bold text-charcoal/60 uppercase tracking-wider pt-1">
+                              <span className="text-[10px] font-bold text-charcoal/60 uppercase tracking-wider pt-1 whitespace-nowrap">
                                 {m.label}
                               </span>
                             </div>
@@ -3284,11 +3401,17 @@ export default function AdminPage() {
 
               {/* Refund Breakdown & Recent Refunds */}
               <div className="lg:col-span-4 bg-white/80 backdrop-blur-md p-6 rounded-2xl border border-charcoal/10 shadow-sm space-y-4">
-                <h3 className="font-display text-lg text-maroon font-bold">💸 Refund Breakdown</h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-display text-lg text-maroon font-bold">💸 Refund Breakdown</h3>
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-charcoal/70">
+                    {stats.refundPeriodRange?.label || "All Time"}
+                  </span>
+                </div>
 
                 {(() => {
-                  const totalRefAmt = Math.max(1, stats.totalRefundAmount || 0);
-                  const bd = stats.refundBreakdown || {
+                  const activeAmount = stats.periodRefundAmount ?? stats.totalRefundAmount ?? 0;
+                  const totalRefAmt = Math.max(1, activeAmount);
+                  const bd = stats.periodRefundBreakdown || stats.refundBreakdown || {
                     cancelled: { count: 0, amount: 0 },
                     returned: { count: 0, amount: 0 },
                     partialOrExchange: { count: 0, amount: 0 },
@@ -3301,7 +3424,7 @@ export default function AdminPage() {
                   return (
                     <div className="space-y-3">
                       {rows.map((r) => {
-                        const pct = (stats.totalRefundAmount || 0) > 0 ? Math.round(((r.data?.amount || 0) / totalRefAmt) * 100) : 0;
+                        const pct = activeAmount > 0 ? Math.round(((r.data?.amount || 0) / totalRefAmt) * 100) : 0;
                         return (
                           <div key={r.label} className="space-y-1">
                             <div className="flex justify-between text-xs font-bold">
@@ -3322,25 +3445,32 @@ export default function AdminPage() {
 
                 <div className="pt-3 border-t border-slate-200 space-y-2">
                   <p className="text-[10px] font-black uppercase tracking-widest text-charcoal/50">
-                    Recent Refunds
+                    Refunds in Selected Period
                   </p>
-                  {!stats.recentRefunds || stats.recentRefunds.length === 0 ? (
-                    <p className="text-xs text-charcoal/50 italic">No refunded orders yet.</p>
-                  ) : (
-                    <div className="max-h-36 overflow-y-auto divide-y divide-slate-100 pr-1">
-                      {stats.recentRefunds.map((rf) => (
-                        <div key={rf._id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                          <div className="min-w-0">
-                            <p className="font-mono font-bold text-charcoal truncate">{rf.orderNumber}</p>
-                            <p className="text-[10px] text-charcoal/60 truncate">
-                              {rf.customerName} · {rf.refundType}
-                            </p>
+                  {(() => {
+                    const list = stats.periodRecentRefunds ?? stats.recentRefunds ?? [];
+                    if (list.length === 0) {
+                      return <p className="text-xs text-charcoal/50 italic">No refunded orders in this period.</p>;
+                    }
+                    return (
+                      <div className="max-h-40 overflow-y-auto divide-y divide-slate-100 pr-1">
+                        {list.map((rf) => (
+                          <div key={rf._id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                            <div className="min-w-0">
+                              <p className="font-mono font-bold text-charcoal truncate">{rf.orderNumber}</p>
+                              <p className="text-[10px] text-charcoal/60 truncate">
+                                {rf.customerName} · {rf.refundType}
+                                {rf.refundDate
+                                  ? ` · ${new Date(rf.refundDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "2-digit" })}`
+                                  : ""}
+                              </p>
+                            </div>
+                            <span className="font-extrabold text-rose-700 shrink-0">-₹{rf.refundAmount}</span>
                           </div>
-                          <span className="font-extrabold text-rose-700 shrink-0">-₹{rf.refundAmount}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
             </div>

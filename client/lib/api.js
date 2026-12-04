@@ -128,7 +128,7 @@ export const submitReturnRequest = (id, payload) =>
   api.post(`/api/orders/${id}/return-request`, payload);
 
 // Admin Control Panel
-export const getAdminDashboard = () => api.get("/api/admin/dashboard");
+export const getAdminDashboard = (params) => api.get("/api/admin/dashboard", { params });
 export const getAdminOrders = () => api.get("/api/admin/orders");
 export const confirmAllOrders = () => api.put("/api/admin/orders/confirm-all");
 export const getAdminCombos = () => api.get("/api/admin/combos");
