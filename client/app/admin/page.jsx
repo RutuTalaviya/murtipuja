@@ -335,6 +335,7 @@ export default function AdminPage() {
   const [customers, setCustomers] = useState([]);
   const [customerSearch, setCustomerSearch] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [refundChartMetric, setRefundChartMetric] = useState("amount"); // "amount" | "count"
 
   async function handleInquiryStatusChange(inquiryId, newStatus) {
     setActionError("");
@@ -3168,7 +3169,7 @@ export default function AdminPage() {
         {activeTab === "dashboard" && stats && (
           <div className="space-y-8 animate-fade-in">
             {/* Stats Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
               <div className="bg-white/70 backdrop-blur-md p-6 rounded-2xl border border-charcoal/10 shadow-sm">
                 <p className="text-xs text-charcoal/50 uppercase font-semibold">Total Revenue</p>
                 <p className="text-2xl font-bold text-maroon mt-2">₹{stats.totalRevenue}</p>
@@ -3176,6 +3177,13 @@ export default function AdminPage() {
               <div className="bg-white/70 backdrop-blur-md p-6 rounded-2xl border border-charcoal/10 shadow-sm">
                 <p className="text-xs text-charcoal/50 uppercase font-semibold">Confirmed Orders</p>
                 <p className="text-2xl font-bold text-charcoal mt-2">{stats.totalOrders}</p>
+              </div>
+              <div className="bg-white/70 backdrop-blur-md p-6 rounded-2xl border border-rose-200 shadow-sm">
+                <p className="text-xs text-rose-700/80 uppercase font-semibold">Total Refunds</p>
+                <p className="text-2xl font-bold text-rose-700 mt-2">₹{stats.totalRefundAmount || 0}</p>
+                <p className="text-[11px] font-bold text-charcoal/60 mt-1">
+                  {stats.totalRefundCount || 0} refunded order{(stats.totalRefundCount || 0) === 1 ? "" : "s"}
+                </p>
               </div>
               <div className="bg-white/70 backdrop-blur-md p-6 rounded-2xl border border-charcoal/10 shadow-sm">
                 <p className="text-xs text-charcoal/50 uppercase font-semibold">Active Claims</p>
@@ -3188,6 +3196,152 @@ export default function AdminPage() {
                 <p className={`text-2xl font-bold mt-2 ${stats.lowStockProducts.length > 0 ? "text-amber-600" : "text-charcoal"}`}>
                   {stats.lowStockProducts.length}
                 </p>
+              </div>
+            </div>
+
+            {/* Refund Chart & Breakdown */}
+            <div className="grid lg:grid-cols-12 gap-6">
+              {/* Monthly Refund Bar Chart */}
+              <div className="lg:col-span-8 bg-white/80 backdrop-blur-md p-6 rounded-2xl border border-charcoal/10 shadow-sm space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-display text-lg text-maroon font-bold flex items-center gap-2">
+                      📊 Refund Analytics Chart (Last 6 Months)
+                    </h3>
+                    <p className="text-xs text-charcoal/60">
+                      Total refunded: <strong className="text-rose-700">₹{stats.totalRefundAmount || 0}</strong> across{" "}
+                      <strong className="text-charcoal">{stats.totalRefundCount || 0}</strong> refund(s)
+                    </p>
+                  </div>
+                  <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 self-start sm:self-auto">
+                    <button
+                      type="button"
+                      onClick={() => setRefundChartMetric("amount")}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                        refundChartMetric === "amount"
+                          ? "bg-maroon text-white shadow-2xs"
+                          : "text-charcoal/70 hover:text-black"
+                      }`}
+                    >
+                      Amount (₹)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRefundChartMetric("count")}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                        refundChartMetric === "count"
+                          ? "bg-maroon text-white shadow-2xs"
+                          : "text-charcoal/70 hover:text-black"
+                      }`}
+                    >
+                      Count
+                    </button>
+                  </div>
+                </div>
+
+                {(() => {
+                  const monthly = stats.refundChartMonthly || [];
+                  const maxVal = Math.max(
+                    1,
+                    ...monthly.map((m) => (refundChartMetric === "amount" ? m.amount : m.count))
+                  );
+                  return (
+                    <div className="pt-2">
+                      <div className="h-52 flex items-end justify-between gap-3 border-b border-slate-200 pb-3 px-2 bg-slate-50/50 rounded-xl pt-6">
+                        {monthly.map((m) => {
+                          const val = refundChartMetric === "amount" ? m.amount : m.count;
+                          const heightPct = val > 0 ? Math.max(10, Math.round((val / maxVal) * 100)) : 3;
+                          return (
+                            <div
+                              key={m.key}
+                              className="flex-1 h-full flex flex-col items-center justify-end gap-1.5 group"
+                              title={`${m.label}: ${m.count} refund(s) · ₹${m.amount}`}
+                            >
+                              <span className="text-[10px] font-extrabold text-charcoal/80 whitespace-nowrap">
+                                {refundChartMetric === "amount" ? `₹${m.amount}` : m.count}
+                              </span>
+                              <div className="w-full max-w-[44px] h-full flex items-end">
+                                <div
+                                  style={{ height: `${heightPct}%` }}
+                                  className={`w-full rounded-t-lg transition-all duration-300 ${
+                                    val > 0
+                                      ? "bg-gradient-to-t from-rose-700 to-rose-500 group-hover:from-maroon group-hover:to-rose-600 shadow-xs"
+                                      : "bg-slate-200"
+                                  }`}
+                                />
+                              </div>
+                              <span className="text-[10px] font-bold text-charcoal/60 uppercase tracking-wider pt-1">
+                                {m.label}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Refund Breakdown & Recent Refunds */}
+              <div className="lg:col-span-4 bg-white/80 backdrop-blur-md p-6 rounded-2xl border border-charcoal/10 shadow-sm space-y-4">
+                <h3 className="font-display text-lg text-maroon font-bold">💸 Refund Breakdown</h3>
+
+                {(() => {
+                  const totalRefAmt = Math.max(1, stats.totalRefundAmount || 0);
+                  const bd = stats.refundBreakdown || {
+                    cancelled: { count: 0, amount: 0 },
+                    returned: { count: 0, amount: 0 },
+                    partialOrExchange: { count: 0, amount: 0 },
+                  };
+                  const rows = [
+                    { label: "Cancelled Orders", data: bd.cancelled, color: "bg-rose-600" },
+                    { label: "Returned Orders", data: bd.returned, color: "bg-amber-500" },
+                    { label: "Partial / Exchange", data: bd.partialOrExchange, color: "bg-indigo-500" },
+                  ];
+                  return (
+                    <div className="space-y-3">
+                      {rows.map((r) => {
+                        const pct = (stats.totalRefundAmount || 0) > 0 ? Math.round(((r.data?.amount || 0) / totalRefAmt) * 100) : 0;
+                        return (
+                          <div key={r.label} className="space-y-1">
+                            <div className="flex justify-between text-xs font-bold">
+                              <span className="text-charcoal/80">
+                                {r.label} ({r.data?.count || 0})
+                              </span>
+                              <span className="text-charcoal">₹{r.data?.amount || 0}</span>
+                            </div>
+                            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                              <div className={`h-full ${r.color} rounded-full transition-all`} style={{ width: `${pct}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+
+                <div className="pt-3 border-t border-slate-200 space-y-2">
+                  <p className="text-[10px] font-black uppercase tracking-widest text-charcoal/50">
+                    Recent Refunds
+                  </p>
+                  {!stats.recentRefunds || stats.recentRefunds.length === 0 ? (
+                    <p className="text-xs text-charcoal/50 italic">No refunded orders yet.</p>
+                  ) : (
+                    <div className="max-h-36 overflow-y-auto divide-y divide-slate-100 pr-1">
+                      {stats.recentRefunds.map((rf) => (
+                        <div key={rf._id} className="py-2 flex items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0">
+                            <p className="font-mono font-bold text-charcoal truncate">{rf.orderNumber}</p>
+                            <p className="text-[10px] text-charcoal/60 truncate">
+                              {rf.customerName} · {rf.refundType}
+                            </p>
+                          </div>
+                          <span className="font-extrabold text-rose-700 shrink-0">-₹{rf.refundAmount}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 

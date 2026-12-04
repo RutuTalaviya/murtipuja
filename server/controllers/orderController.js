@@ -1281,11 +1281,110 @@ async function getAdminDashboard(req, res, next) {
       "returnRequest.status": "requested",
     });
 
+    // 5. Refund analytics (full refunds + 50% transit damage + exchange surplus refunds)
+    const refundOrders = await Order.find({
+      $or: [
+        { paymentStatus: "refunded" },
+        { "returnRequest.transitDamageCompensationAmount": { $gt: 0 } },
+        { "returnRequest.differencePaymentStatus": "refunded" },
+      ],
+    })
+      .populate("user", "name phone")
+      .sort("-updatedAt")
+      .lean();
+
+    let totalRefundCount = 0;
+    let totalRefundAmount = 0;
+    const refundBreakdown = {
+      cancelled: { count: 0, amount: 0 },
+      returned: { count: 0, amount: 0 },
+      partialOrExchange: { count: 0, amount: 0 },
+    };
+
+    // Prepare last 6 months buckets
+    const monthBuckets = [];
+    const bucketMap = new Map();
+    const now = new Date();
+    for (let i = 5; i >= 0; i -= 1) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const label = d.toLocaleDateString("en-IN", { month: "short", year: "2-digit" });
+      const bucket = { key, label, count: 0, amount: 0 };
+      monthBuckets.push(bucket);
+      bucketMap.set(key, bucket);
+    }
+
+    const recentRefunds = [];
+
+    for (const o of refundOrders) {
+      let refundAmt = 0;
+      let refundType = "cancelled";
+      let refundId = o.paymentInfo?.razorpayRefundId || "";
+      let refundDate = o.cancelledAt || o.returnRequest?.refundProcessedAt || o.updatedAt || o.createdAt;
+
+      if (o.paymentStatus === "refunded") {
+        refundAmt = Number(o.totalAmount || 0);
+        if (o.orderStatus === "returned" || o.returnRequest?.requestType === "return") {
+          refundType = "returned";
+          refundBreakdown.returned.count += 1;
+          refundBreakdown.returned.amount += refundAmt;
+        } else {
+          refundType = "cancelled";
+          refundBreakdown.cancelled.count += 1;
+          refundBreakdown.cancelled.amount += refundAmt;
+        }
+      } else if (Number(o.returnRequest?.transitDamageCompensationAmount) > 0) {
+        refundAmt = Number(o.returnRequest.transitDamageCompensationAmount);
+        refundType = "partialOrExchange";
+        refundId = o.returnRequest?.transitDamageRefundId || refundId;
+        refundDate = o.returnRequest?.refundProcessedAt || o.updatedAt || o.createdAt;
+        refundBreakdown.partialOrExchange.count += 1;
+        refundBreakdown.partialOrExchange.amount += refundAmt;
+      } else if (o.returnRequest?.differencePaymentStatus === "refunded" && Number(o.returnRequest?.priceDifference) < 0) {
+        refundAmt = Math.abs(Number(o.returnRequest.priceDifference));
+        refundType = "partialOrExchange";
+        refundDate = o.returnRequest?.refundProcessedAt || o.updatedAt || o.createdAt;
+        refundBreakdown.partialOrExchange.count += 1;
+        refundBreakdown.partialOrExchange.amount += refundAmt;
+      }
+
+      if (refundAmt <= 0 && o.paymentStatus !== "refunded") continue;
+
+      totalRefundCount += 1;
+      totalRefundAmount += refundAmt;
+
+      const dt = new Date(refundDate || o.createdAt);
+      const bucketKey = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
+      const bucket = bucketMap.get(bucketKey);
+      if (bucket) {
+        bucket.count += 1;
+        bucket.amount += refundAmt;
+      }
+
+      if (recentRefunds.length < 10) {
+        recentRefunds.push({
+          _id: o._id,
+          orderNumber: o.orderNumber,
+          customerName: o.shippingAddress?.fullName || o.user?.name || "Customer",
+          phone: o.shippingAddress?.phone || o.user?.phone || "",
+          refundAmount: refundAmt,
+          refundType,
+          refundId,
+          refundDate,
+        });
+      }
+    }
+
     return res.status(200).json({
       totalRevenue,
       totalOrders,
       lowStockProducts,
       activeReturnRequests,
+      totalRefundCount,
+      totalRefundAmount,
+      refundBreakdown,
+      refundChartMonthly: monthBuckets,
+      recentRefunds,
     });
   } catch (error) {
     next(error);
