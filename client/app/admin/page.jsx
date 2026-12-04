@@ -334,6 +334,7 @@ export default function AdminPage() {
   const [inquiryTypeFilter, setInquiryTypeFilter] = useState("all");
   const [customers, setCustomers] = useState([]);
   const [customerSearch, setCustomerSearch] = useState("");
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
 
   async function handleInquiryStatusChange(inquiryId, newStatus) {
     setActionError("");
@@ -360,9 +361,22 @@ export default function AdminPage() {
     }
   }
 
+  function downloadCsvFile(filename, headers, rows) {
+    const escapeCsv = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+    const csvContent = [headers.map(escapeCsv).join(","), ...rows.map((r) => r.map(escapeCsv).join(","))].join("\n");
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", filename);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  }
+
   function handleExportOrdersCsv() {
     if (!orders || orders.length === 0) return;
-    const escapeCsv = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
     const headers = [
       "Order Number",
       "Date",
@@ -401,16 +415,48 @@ export default function AdminPage() {
       o.shippingAddress?.state || "",
       o.shippingAddress?.pincode || "",
     ]);
-    const csvContent = [headers.map(escapeCsv).join(","), ...rows.map((r) => r.map(escapeCsv).join(","))].join("\n");
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute("download", `murtipuja-orders-${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    downloadCsvFile(`murtipuja-orders-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
+  }
+
+  function handleExportCustomersCsv() {
+    if (!customers || customers.length === 0) return;
+    const headers = [
+      "Customer Name",
+      "Phone",
+      "Email",
+      "Orders Count",
+      "Lifetime Spend (INR)",
+      "Saved Addresses Count",
+      "Primary / Last Address",
+      "City",
+      "State",
+      "Pincode",
+      "Joined Date",
+    ];
+    const rows = customers.map((c) => {
+      const primaryAddr =
+        c.addresses?.find((a) => a.isDefault) ||
+        c.addresses?.[0] ||
+        c.lastShippingAddress ||
+        null;
+      const fullAddressText = primaryAddr
+        ? [primaryAddr.addressLine1, primaryAddr.addressLine2].filter(Boolean).join(", ")
+        : "";
+      return [
+        c.name || primaryAddr?.fullName || "Customer",
+        c.phone || "",
+        c.email || "",
+        c.ordersCount || 0,
+        c.totalSpent || 0,
+        c.addresses?.length || 0,
+        fullAddressText,
+        primaryAddr?.city || "",
+        primaryAddr?.state || "",
+        primaryAddr?.pincode || "",
+        c.createdAt ? new Date(c.createdAt).toISOString().split("T")[0] : "",
+      ];
+    });
+    downloadCsvFile(`murtipuja-customers-${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
   }
 
   async function handleAddAdmin(e) {
@@ -9045,16 +9091,26 @@ export default function AdminPage() {
                   <span>👥</span> Customers Directory ({customers.length})
                 </h2>
                 <p className="text-xs text-charcoal/60 mt-1">
-                  Registered buyers, saved addresses count, total orders, and lifetime spend.
+                  Registered buyers, saved addresses, total orders, and lifetime spend.
                 </p>
               </div>
-              <input
-                type="text"
-                value={customerSearch}
-                onChange={(e) => setCustomerSearch(e.target.value)}
-                placeholder="Search by name, phone, or email..."
-                className="w-full md:w-72 px-3.5 py-2 border border-slate-300 rounded-xl text-xs font-semibold outline-none focus:border-maroon"
-              />
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                {customers.length > 0 && (
+                  <button
+                    onClick={handleExportCustomersCsv}
+                    className="px-4 py-2 bg-white hover:bg-slate-100 text-charcoal border border-slate-300 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer whitespace-nowrap"
+                  >
+                    ⬇ Export Customers CSV
+                  </button>
+                )}
+                <input
+                  type="text"
+                  value={customerSearch}
+                  onChange={(e) => setCustomerSearch(e.target.value)}
+                  placeholder="Search by name, phone, or email..."
+                  className="w-full md:w-72 px-3.5 py-2 border border-slate-300 rounded-xl text-xs font-semibold outline-none focus:border-maroon"
+                />
+              </div>
             </div>
 
             <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
@@ -9071,6 +9127,7 @@ export default function AdminPage() {
                         <th className="p-4">Orders</th>
                         <th className="p-4">Lifetime Spend</th>
                         <th className="p-4">Joined</th>
+                        <th className="p-4 text-right">Details</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -9084,25 +9141,157 @@ export default function AdminPage() {
                             (c.email || "").toLowerCase().includes(q)
                           );
                         })
-                        .map((c) => (
-                          <tr key={c._id} className="hover:bg-slate-50/70">
-                            <td className="p-4 font-bold text-charcoal">{c.name || "Customer"}</td>
-                            <td className="p-4 font-mono text-charcoal/80">+91 {c.phone}</td>
-                            <td className="p-4 text-charcoal/60">{c.email || "—"}</td>
-                            <td className="p-4 font-bold">{c.ordersCount || 0}</td>
-                            <td className="p-4 font-extrabold text-maroon">₹{c.totalSpent || 0}</td>
-                            <td className="p-4 text-[11px] text-charcoal/50">
-                              {c.createdAt
-                                ? new Date(c.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
-                                : "—"}
-                            </td>
-                          </tr>
-                        ))}
+                        .map((c) => {
+                          const displayName =
+                            c.name ||
+                            c.addresses?.find((a) => a.fullName)?.fullName ||
+                            c.lastShippingAddress?.fullName ||
+                            "Customer";
+                          return (
+                            <tr key={c._id} className="hover:bg-slate-50/70">
+                              <td className="p-4 font-bold text-charcoal">{displayName}</td>
+                              <td className="p-4 font-mono text-charcoal/80">+91 {c.phone}</td>
+                              <td className="p-4 text-charcoal/60">{c.email || "—"}</td>
+                              <td className="p-4 font-bold">{c.ordersCount || 0}</td>
+                              <td className="p-4 font-extrabold text-maroon">₹{c.totalSpent || 0}</td>
+                              <td className="p-4 text-[11px] text-charcoal/50">
+                                {c.createdAt
+                                  ? new Date(c.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
+                                  : "—"}
+                              </td>
+                              <td className="p-4 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedCustomer(c)}
+                                  title="View customer name & saved addresses"
+                                  aria-label={`View ${displayName} details`}
+                                  className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-slate-300 bg-white hover:bg-maroon hover:text-white hover:border-maroon text-charcoal transition-colors cursor-pointer"
+                                >
+                                  <svg width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                                    <circle cx="12" cy="12" r="3" />
+                                  </svg>
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
                     </tbody>
                   </table>
                 </div>
               )}
             </div>
+
+            {/* Customer Details & Address Modal */}
+            {selectedCustomer && (
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+                onClick={() => setSelectedCustomer(null)}
+              >
+                <div
+                  className="bg-white rounded-2xl border border-slate-200 max-w-xl w-full p-6 shadow-2xl space-y-5 max-h-[85vh] overflow-y-auto"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="flex items-start justify-between border-b border-slate-200 pb-4">
+                    <div>
+                      <p className="text-[10px] font-extrabold uppercase tracking-widest text-charcoal/40">
+                        Customer Profile & Addresses
+                      </p>
+                      <h3 className="text-lg font-black text-charcoal mt-0.5">
+                        {selectedCustomer.name ||
+                          selectedCustomer.addresses?.find((a) => a.fullName)?.fullName ||
+                          selectedCustomer.lastShippingAddress?.fullName ||
+                          "Customer"}
+                      </h3>
+                      <p className="text-xs font-mono text-charcoal/70 mt-0.5">
+                        +91 {selectedCustomer.phone}
+                        {selectedCustomer.email ? ` · ${selectedCustomer.email}` : ""}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCustomer(null)}
+                      className="w-8 h-8 rounded-lg border border-slate-200 hover:bg-slate-100 text-charcoal font-bold flex items-center justify-center cursor-pointer"
+                      aria-label="Close customer details"
+                    >
+                      ✕
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-3 text-center">
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                      <p className="text-[10px] font-bold uppercase text-charcoal/50">Orders</p>
+                      <p className="text-base font-black text-charcoal mt-0.5">{selectedCustomer.ordersCount || 0}</p>
+                    </div>
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                      <p className="text-[10px] font-bold uppercase text-charcoal/50">Total Spend</p>
+                      <p className="text-base font-black text-maroon mt-0.5">₹{selectedCustomer.totalSpent || 0}</p>
+                    </div>
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3">
+                      <p className="text-[10px] font-bold uppercase text-charcoal/50">Saved Addresses</p>
+                      <p className="text-base font-black text-charcoal mt-0.5">{selectedCustomer.addresses?.length || 0}</p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-charcoal">
+                      Saved Addresses ({selectedCustomer.addresses?.length || 0})
+                    </h4>
+                    {selectedCustomer.addresses && selectedCustomer.addresses.length > 0 ? (
+                      <div className="space-y-2.5">
+                        {selectedCustomer.addresses.map((addr, idx) => (
+                          <div key={addr._id || idx} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-white border border-slate-300 text-charcoal">
+                                {addr.label || "Home"}
+                              </span>
+                              {addr.isDefault && (
+                                <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-amber-100 text-amber-900">
+                                  Default
+                                </span>
+                              )}
+                            </div>
+                            <p className="font-bold text-charcoal pt-1">
+                              {addr.fullName || selectedCustomer.name || "Recipient"} ·{" "}
+                              <span className="font-mono font-medium text-charcoal/70">+91 {addr.phone || selectedCustomer.phone}</span>
+                            </p>
+                            <p className="text-charcoal/80 leading-relaxed">
+                              {addr.addressLine1}
+                              {addr.addressLine2 ? `, ${addr.addressLine2}` : ""}
+                              <br />
+                              {addr.city}, {addr.state} - <strong className="font-mono">{addr.pincode}</strong>
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : selectedCustomer.lastShippingAddress ? (
+                      <div className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/60 space-y-1 text-xs">
+                        <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-amber-100 text-amber-900">
+                          Last Order Delivery Address
+                        </span>
+                        <p className="font-bold text-charcoal pt-1">
+                          {selectedCustomer.lastShippingAddress.fullName || selectedCustomer.name || "Recipient"} ·{" "}
+                          <span className="font-mono font-medium text-charcoal/70">
+                            +91 {selectedCustomer.lastShippingAddress.phone || selectedCustomer.phone}
+                          </span>
+                        </p>
+                        <p className="text-charcoal/80 leading-relaxed">
+                          {selectedCustomer.lastShippingAddress.addressLine1}
+                          {selectedCustomer.lastShippingAddress.addressLine2
+                            ? `, ${selectedCustomer.lastShippingAddress.addressLine2}`
+                            : ""}
+                          <br />
+                          {selectedCustomer.lastShippingAddress.city}, {selectedCustomer.lastShippingAddress.state} -{" "}
+                          <strong className="font-mono">{selectedCustomer.lastShippingAddress.pincode}</strong>
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-charcoal/50 italic">No saved or order addresses found for this customer.</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

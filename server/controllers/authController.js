@@ -460,12 +460,14 @@ async function getCustomers(req, res, next) {
 
     const orderStats = await Order.aggregate([
       { $match: { paymentStatus: { $in: ["paid", "refunded"] } } },
+      { $sort: { createdAt: -1 } },
       {
         $group: {
           _id: "$user",
           ordersCount: { $sum: 1 },
           totalSpent: { $sum: "$totalAmount" },
           lastOrderAt: { $max: "$createdAt" },
+          lastShippingAddress: { $first: "$shippingAddress" },
         },
       },
     ]);
@@ -473,11 +475,18 @@ async function getCustomers(req, res, next) {
     const statsMap = new Map(orderStats.map((s) => [String(s._id), s]));
     const enriched = customers.map((c) => {
       const stat = statsMap.get(String(c._id));
+      const fallbackName =
+        c.name ||
+        c.addresses?.find((a) => a.fullName)?.fullName ||
+        stat?.lastShippingAddress?.fullName ||
+        "";
       return {
         ...c,
+        name: fallbackName || c.name || "",
         ordersCount: stat?.ordersCount || 0,
         totalSpent: stat?.totalSpent || 0,
         lastOrderAt: stat?.lastOrderAt || null,
+        lastShippingAddress: stat?.lastShippingAddress || null,
       };
     });
 
