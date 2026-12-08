@@ -27,15 +27,30 @@ async function sendOrderStatusWhatsApp(order, newStatus) {
 
     switch (newStatus) {
       case "confirmed":
-      case "placed":
-        // Template: order_confirmed ({{1}}: Name, {{2}}: OrderID, {{3}}: Amount, {{4}}: TrackingUrl)
+      case "placed": {
+        // Template: order_confirmed ({{1}}: Name, {{2}}: OrderID, {{3}}: Product(s), {{4}}: Size & Finish, {{5}}: Amount, {{6}}: TrackingUrl)
+        const itemsList = Array.isArray(order.items) ? order.items : [];
+        const productSummary =
+          itemsList
+            .map((item) => `${item.title || "Sacred Murti"} (x${item.quantity || 1})`)
+            .join(", ")
+            .slice(0, 200) || "Sacred Murti";
+        const variantSummary =
+          itemsList
+            .map((item) => `${item.size || "Standard"} / ${item.finish || "Classic"}`)
+            .join(", ")
+            .slice(0, 200) || "Standard";
+
         await sendWhatsAppTemplate(phone, "order_confirmed", [
           customerName,
           order.orderNumber,
+          productSummary,
+          variantSummary,
           order.totalAmount,
           trackingUrl,
         ]);
         break;
+      }
 
       case "shipped":
         // Template: order_shipped ({{1}}: Name, {{2}}: OrderID, {{3}}: Courier, {{4}}: AWB, {{5}}: TrackingUrl)
