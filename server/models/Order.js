@@ -71,6 +71,10 @@ const orderSchema = new mongoose.Schema(
     delhiveryPickupId: { type: String },
     delhiveryPickupDate: { type: String },
     delhiveryPickupSlot: { type: String },
+    packageType: { type: String, enum: ["box", "card", "flyer"], default: "box" },
+    plasticPackaging: { type: Boolean, default: false },
+    shippingMode: { type: String, enum: ["Surface", "Express"], default: "Surface" },
+    isFragile: { type: Boolean, default: false },
     packageWeight: { type: Number, default: 500 },
     packageDimensions: {
       length: { type: Number, default: 15 },

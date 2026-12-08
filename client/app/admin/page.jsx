@@ -106,12 +106,18 @@ export default function AdminPage() {
   const [pickupSlotTime, setPickupSlotTime] = useState("14:00:00 - 18:00:00");
   const [pickupPackageCount, setPickupPackageCount] = useState(1);
 
-  // Delhivery Manual Box Dimensions & Weight State
+  // Delhivery Manual Package Dimensions & Weight State (Delhivery One parity)
   const [shipModalOrder, setShipModalOrder] = useState(null);
+  const [packageType, setPackageType] = useState("box"); // "box" | "flyer"
+  const [shippingMode, setShippingMode] = useState("Surface"); // "Surface" | "Express"
+  const [isFragile, setIsFragile] = useState(true);
   const [packageWeight, setPackageWeight] = useState("500");
   const [packageLength, setPackageLength] = useState("15");
   const [packageWidth, setPackageWidth] = useState("15");
   const [packageHeight, setPackageHeight] = useState("15");
+  const [savedPackages, setSavedPackages] = useState([]);
+  const [newPresetName, setNewPresetName] = useState("");
+  const [showSavePresetInput, setShowSavePresetInput] = useState(false);
 
   // Cancel Order & Refund Modal State
   const [cancelModalOrder, setCancelModalOrder] = useState(null);
@@ -661,12 +667,98 @@ export default function AdminPage() {
   const [delhiveryLoadingId, setDelhiveryLoadingId] = useState(null);
   const [delhiveryPickupLoadingId, setDelhiveryPickupLoadingId] = useState(null);
 
+  const PACKING_TYPES = [
+    {
+      id: "box",
+      icon: "📦",
+      label: "Box",
+      sub: "Corrugated carton (3-ply / 5-ply) · plastic_packaging: false",
+      defaults: { weight: "500", length: "15", width: "15", height: "15", fragile: true },
+      presets: [
+        { name: "Small Idol Box (15×15×15 · 500g)", weight: "500", length: "15", width: "15", height: "15" },
+        { name: "Medium Box (22×20×18 · 1kg)", weight: "1000", length: "22", width: "20", height: "18" },
+        { name: "Large Box (30×25×25 · 2kg)", weight: "2000", length: "30", width: "25", height: "25" },
+      ],
+    },
+    {
+      id: "flyer",
+      icon: "🛍️",
+      label: "Flyer (Polybag / Envelope / Card)",
+      sub: "Plastic packaging / flat mailer (dead weight billing ≤ 1 kg)",
+      defaults: { weight: "250", length: "25", width: "20", height: "3", fragile: false },
+      presets: [
+        { name: "Flat Card / Envelope (22×16×2 · 200g)", weight: "200", length: "22", width: "16", height: "2" },
+        { name: "Standard Flyer (25×20×4 · 300g)", weight: "300", length: "25", width: "20", height: "4" },
+        { name: "Large Flyer (35×28×6 · 500g)", weight: "500", length: "35", width: "28", height: "6" },
+      ],
+    },
+  ];
+
+  function loadSavedPackagesFromStorage() {
+    try {
+      const raw = typeof window !== "undefined" ? window.localStorage.getItem("murtipuja_delhivery_saved_packages") : null;
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setSavedPackages(parsed);
+      }
+    } catch {}
+  }
+
+  function handleSaveCurrentPackagePreset() {
+    const cleanName = newPresetName.trim();
+    if (!cleanName) return;
+    const item = {
+      id: `${Date.now()}`,
+      name: cleanName,
+      packageType,
+      weight: String(packageWeight || "500"),
+      length: String(packageLength || "15"),
+      width: String(packageWidth || "15"),
+      height: String(packageHeight || "15"),
+    };
+    const updated = [item, ...savedPackages.filter((p) => p.name.toLowerCase() !== cleanName.toLowerCase())].slice(0, 12);
+    setSavedPackages(updated);
+    try {
+      window.localStorage.setItem("murtipuja_delhivery_saved_packages", JSON.stringify(updated));
+    } catch {}
+    setNewPresetName("");
+    setShowSavePresetInput(false);
+  }
+
+  function handleDeleteSavedPreset(id) {
+    const updated = savedPackages.filter((p) => p.id !== id);
+    setSavedPackages(updated);
+    try {
+      window.localStorage.setItem("murtipuja_delhivery_saved_packages", JSON.stringify(updated));
+    } catch {}
+  }
+
+  function handleSelectPackingType(typeId) {
+    setPackageType(typeId);
+    const match = PACKING_TYPES.find((t) => t.id === typeId);
+    if (match) {
+      setPackageWeight(match.defaults.weight);
+      setPackageLength(match.defaults.length);
+      setPackageWidth(match.defaults.width);
+      setPackageHeight(match.defaults.height);
+      setIsFragile(Boolean(match.defaults.fragile));
+    }
+  }
+
   function openShipModal(order) {
+    loadSavedPackagesFromStorage();
+    setShowSavePresetInput(false);
+    setNewPresetName("");
     setShipModalOrder(order);
-    setPackageWeight(order.packageWeight ? String(order.packageWeight) : "500");
-    setPackageLength(order.packageDimensions?.length ? String(order.packageDimensions.length) : "15");
-    setPackageWidth(order.packageDimensions?.width ? String(order.packageDimensions.width) : "15");
-    setPackageHeight(order.packageDimensions?.height ? String(order.packageDimensions.height) : "15");
+    const detectedType = order.packageType === "flyer" || order.packageType === "card" ? "flyer" : "box";
+    setPackageType(detectedType);
+    setShippingMode(order.shippingMode === "Express" ? "Express" : "Surface");
+    setIsFragile(typeof order.isFragile === "boolean" ? order.isFragile : detectedType === "box");
+    const fallback = PACKING_TYPES.find((t) => t.id === detectedType)?.defaults || PACKING_TYPES[0].defaults;
+    setPackageWeight(order.packageWeight ? String(order.packageWeight) : fallback.weight);
+    setPackageLength(order.packageDimensions?.length ? String(order.packageDimensions.length) : fallback.length);
+    setPackageWidth(order.packageDimensions?.width ? String(order.packageDimensions.width) : fallback.width);
+    setPackageHeight(order.packageDimensions?.height ? String(order.packageDimensions.height) : fallback.height);
   }
 
   async function handlePushToDelhivery(orderId, customPayload = null) {
@@ -674,11 +766,15 @@ export default function AdminPage() {
     setActionSuccess("");
     setDelhiveryLoadingId(`ship_${orderId}`);
     try {
+      const fallback = PACKING_TYPES.find((t) => t.id === packageType)?.defaults || PACKING_TYPES[0].defaults;
       const payload = customPayload || {
-        weight: Number(packageWeight) || 500,
-        length: Number(packageLength) || 15,
-        width: Number(packageWidth) || 15,
-        height: Number(packageHeight) || 15,
+        packageType,
+        shippingMode,
+        isFragile,
+        weight: Number(packageWeight) || Number(fallback.weight),
+        length: Number(packageLength) || Number(fallback.length),
+        width: Number(packageWidth) || Number(fallback.width),
+        height: Number(packageHeight) || Number(fallback.height),
       };
       const res = await pushOrderToDelhivery(orderId, payload);
       const updatedOrder = res.data.order;
@@ -4062,74 +4158,251 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              {/* Dimensions & Weight Input Form */}
-              <div className="space-y-3">
+              {/* Dimensions & Weight Input Form (Delhivery One Standard) */}
+              <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-1">
+                {/* 1. Delhivery One Package Type Selector: Box vs Flyer */}
                 <div>
-                  <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1">
-                    Chargeable Weight (in grams) *
+                  <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1.5">
+                    Package Type (Delhivery One) *
                   </label>
-                  <div className="relative">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {PACKING_TYPES.map((pt) => (
+                      <button
+                        key={pt.id}
+                        type="button"
+                        onClick={() => handleSelectPackingType(pt.id)}
+                        className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                          packageType === pt.id
+                            ? "border-amber-600 bg-amber-50 ring-2 ring-amber-500/20"
+                            : "border-neutral-200 bg-white hover:border-neutral-300"
+                        }`}
+                      >
+                        <div className="text-sm font-bold text-neutral-900 flex items-center gap-1.5">
+                          <span>{pt.icon}</span>
+                          <span className="text-xs">{pt.label}</span>
+                        </div>
+                        <p className="text-[10px] text-neutral-500 mt-0.5 leading-snug">{pt.sub}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 2. Quick Size Presets + Custom Saved Packages */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold text-neutral-500 uppercase tracking-wider">
+                      Quick & Saved Packages:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowSavePresetInput((v) => !v)}
+                      className="text-[10px] font-bold text-amber-800 hover:underline cursor-pointer"
+                    >
+                      {showSavePresetInput ? "Cancel" : "+ Save Current Size"}
+                    </button>
+                  </div>
+
+                  {showSavePresetInput && (
+                    <div className="flex items-center gap-2 p-2 rounded-xl bg-amber-50/60 border border-amber-200">
+                      <input
+                        type="text"
+                        value={newPresetName}
+                        onChange={(e) => setNewPresetName(e.target.value)}
+                        placeholder="Preset name (e.g. 9-inch Idol Box)"
+                        className="flex-1 px-2.5 py-1.5 rounded-lg border border-neutral-300 bg-white text-xs text-neutral-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSaveCurrentPackagePreset}
+                        className="px-3 py-1.5 rounded-lg bg-amber-700 text-white text-[11px] font-bold cursor-pointer hover:bg-amber-800"
+                      >
+                        Save
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {(PACKING_TYPES.find((t) => t.id === packageType)?.presets || []).map((preset) => (
+                      <button
+                        key={preset.name}
+                        type="button"
+                        onClick={() => {
+                          setPackageWeight(preset.weight);
+                          setPackageLength(preset.length);
+                          setPackageWidth(preset.width);
+                          setPackageHeight(preset.height);
+                        }}
+                        className="px-2.5 py-1 rounded-lg border border-neutral-200 bg-neutral-50 hover:bg-amber-50 hover:border-amber-300 text-[10px] font-bold text-neutral-700 cursor-pointer transition-colors"
+                      >
+                        {preset.name}
+                      </button>
+                    ))}
+                    {savedPackages
+                      .filter((sp) => sp.packageType === packageType)
+                      .map((sp) => (
+                        <div
+                          key={sp.id}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-[10px] font-bold text-emerald-900"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPackageWeight(sp.weight);
+                              setPackageLength(sp.length);
+                              setPackageWidth(sp.width);
+                              setPackageHeight(sp.height);
+                            }}
+                            className="cursor-pointer hover:underline"
+                          >
+                            ⭐ {sp.name} ({sp.length}×{sp.width}×{sp.height} · {sp.weight}g)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSavedPreset(sp.id)}
+                            className="text-rose-600 hover:text-rose-800 font-black pl-1 cursor-pointer"
+                            title="Delete preset"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+
+                {/* 3. Weight & Dimensions */}
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                  <div className="sm:col-span-1">
+                    <span className="block text-[10px] font-bold text-neutral-500 mb-0.5">Dead Wt (gm)</span>
                     <input
                       type="number"
-                      min="100"
+                      min="50"
                       step="50"
                       value={packageWeight}
                       onChange={(e) => setPackageWeight(e.target.value)}
-                      className="w-full bg-white border border-neutral-300 rounded-xl p-2.5 text-sm font-bold text-neutral-900 outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-500/20"
-                      placeholder="e.g. 500"
+                      className="w-full bg-white border border-neutral-300 rounded-xl p-2 text-xs font-bold text-neutral-900 outline-none focus:border-amber-600"
+                      placeholder="500"
                     />
-                    <span className="absolute right-3 top-2.5 text-xs font-bold text-neutral-400">grams</span>
                   </div>
-                  <p className="text-[10px] text-neutral-500 mt-1">
-                    • Delhivery minimum chargeable bracket is 500 gm (0.5 kg).
-                  </p>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-neutral-700 uppercase tracking-wider mb-1">
-                    Box Dimensions (Length × Width × Height in cm) *
-                  </label>
-                  <div className="grid grid-cols-3 gap-2.5">
-                    <div>
-                      <span className="block text-[10px] font-bold text-neutral-500 mb-0.5">Length (cm)</span>
-                      <input
-                        type="number"
-                        min="1"
-                        value={packageLength}
-                        onChange={(e) => setPackageLength(e.target.value)}
-                        className="w-full bg-white border border-neutral-300 rounded-xl p-2.5 text-xs font-bold text-neutral-900 outline-none focus:border-amber-600"
-                        placeholder="15"
-                      />
-                    </div>
-                    <div>
-                      <span className="block text-[10px] font-bold text-neutral-500 mb-0.5">Width (cm)</span>
-                      <input
-                        type="number"
-                        min="1"
-                        value={packageWidth}
-                        onChange={(e) => setPackageWidth(e.target.value)}
-                        className="w-full bg-white border border-neutral-300 rounded-xl p-2.5 text-xs font-bold text-neutral-900 outline-none focus:border-amber-600"
-                        placeholder="15"
-                      />
-                    </div>
-                    <div>
-                      <span className="block text-[10px] font-bold text-neutral-500 mb-0.5">Height (cm)</span>
-                      <input
-                        type="number"
-                        min="1"
-                        value={packageHeight}
-                        onChange={(e) => setPackageHeight(e.target.value)}
-                        className="w-full bg-white border border-neutral-300 rounded-xl p-2.5 text-xs font-bold text-neutral-900 outline-none focus:border-amber-600"
-                        placeholder="15"
-                      />
-                    </div>
+                  <div>
+                    <span className="block text-[10px] font-bold text-neutral-500 mb-0.5">Length (cm)</span>
+                    <input
+                      type="number"
+                      min="1"
+                      value={packageLength}
+                      onChange={(e) => setPackageLength(e.target.value)}
+                      className="w-full bg-white border border-neutral-300 rounded-xl p-2 text-xs font-bold text-neutral-900 outline-none focus:border-amber-600"
+                      placeholder="15"
+                    />
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold text-neutral-500 mb-0.5">Width (cm)</span>
+                    <input
+                      type="number"
+                      min="1"
+                      value={packageWidth}
+                      onChange={(e) => setPackageWidth(e.target.value)}
+                      className="w-full bg-white border border-neutral-300 rounded-xl p-2 text-xs font-bold text-neutral-900 outline-none focus:border-amber-600"
+                      placeholder="15"
+                    />
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold text-neutral-500 mb-0.5">
+                      {packageType === "flyer" ? "Thickness (cm)" : "Height (cm)"}
+                    </span>
+                    <input
+                      type="number"
+                      min="1"
+                      value={packageHeight}
+                      onChange={(e) => setPackageHeight(e.target.value)}
+                      className="w-full bg-white border border-neutral-300 rounded-xl p-2 text-xs font-bold text-neutral-900 outline-none focus:border-amber-600"
+                      placeholder={packageType === "flyer" ? "3" : "15"}
+                    />
                   </div>
                 </div>
 
-                {/* Box preview badge */}
-                <div className="p-2.5 bg-neutral-100 rounded-xl border border-neutral-200 text-center text-xs font-mono font-bold text-neutral-800">
-                  📦 Box Size: {packageLength || 0} × {packageWidth || 0} × {packageHeight || 0} cm · Weight: {packageWeight || 0} gm
+                {/* 4. Shipping Mode & Fragile Flag */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                  <div>
+                    <span className="block text-[10px] font-bold text-neutral-500 uppercase tracking-wider mb-1">
+                      Shipping Mode
+                    </span>
+                    <div className="inline-flex w-full rounded-xl border border-neutral-200 bg-neutral-50 p-1">
+                      {["Surface", "Express"].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setShippingMode(m)}
+                          className={`flex-1 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                            shippingMode === m ? "bg-neutral-900 text-white shadow-2xs" : "text-neutral-600 hover:text-black"
+                          }`}
+                        >
+                          {m === "Surface" ? "🚚 Surface" : "✈️ Express"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex items-end">
+                    <label className="w-full flex items-center gap-2 p-2.5 rounded-xl border border-neutral-200 bg-neutral-50 cursor-pointer hover:bg-amber-50/50">
+                      <input
+                        type="checkbox"
+                        checked={isFragile}
+                        onChange={(e) => setIsFragile(e.target.checked)}
+                        className="w-4 h-4 accent-amber-600 rounded"
+                      />
+                      <div>
+                        <p className="text-[11px] font-bold text-neutral-900 leading-none">Fragile Shipment</p>
+                        <p className="text-[9.5px] text-neutral-500 mt-0.5">Delhivery fragile_shipment flag</p>
+                      </div>
+                    </label>
+                  </div>
                 </div>
+
+                {/* 5. Live Delhivery Weight Calculation Summary */}
+                {(() => {
+                  const pt = PACKING_TYPES.find((t) => t.id === packageType) || PACKING_TYPES[0];
+                  const deadGm = Math.max(0, Number(packageWeight) || 0);
+                  const volGm = Math.round(
+                    ((Math.max(0, Number(packageLength) || 0) *
+                      Math.max(0, Number(packageWidth) || 0) *
+                      Math.max(0, Number(packageHeight) || 0)) /
+                      5000) *
+                      1000
+                  );
+                  const flyerDeadOnly = packageType === "flyer" && deadGm <= 1000;
+                  const applicableGm = Math.max(500, flyerDeadOnly ? deadGm : Math.max(deadGm, volGm));
+                  return (
+                    <div className="p-3 bg-neutral-100 rounded-xl border border-neutral-200 space-y-1.5 text-xs">
+                      <div className="flex items-center justify-between font-bold text-neutral-800">
+                        <span>
+                          {pt.icon} {packageType === "flyer" ? "Flyer" : "Box"} · {shippingMode}
+                          {isFragile ? " · Fragile" : ""}
+                        </span>
+                        <span className="font-mono text-[11px]">
+                          {packageLength || 0}×{packageWidth || 0}×{packageHeight || 0} cm
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 pt-1 border-t border-neutral-200/80 text-[10.5px]">
+                        <div>
+                          <span className="text-neutral-500 block">Dead Weight</span>
+                          <strong className="text-neutral-900">{deadGm} gm</strong>
+                        </div>
+                        <div>
+                          <span className="text-neutral-500 block">Volumetric (LWH/5000)</span>
+                          <strong className="text-neutral-900">{volGm} gm</strong>
+                        </div>
+                        <div>
+                          <span className="text-neutral-500 block">Est. Billable Slab</span>
+                          <strong className="text-amber-800">{(applicableGm / 1000).toFixed(2)} kg</strong>
+                        </div>
+                      </div>
+                      <p className="text-[9.5px] text-neutral-500">
+                        {flyerDeadOnly
+                          ? "• Flyer (≤1 kg): Billed on Dead Weight (min 500 gm slab)."
+                          : "• Box / >1 kg: Billed on higher of Dead vs Volumetric Weight (min 500 gm slab)."}
+                      </p>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Modal Actions */}

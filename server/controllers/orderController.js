@@ -1943,6 +1943,9 @@ async function pushOrderToDelhivery(req, res, next) {
 
     const delhivery = require("../utils/delhivery");
     const packageDetails = {
+      packageType: req.body?.packageType || "box",
+      shippingMode: req.body?.shippingMode || "Surface",
+      isFragile: Boolean(req.body?.isFragile),
       weight: req.body?.weight,
       length: req.body?.length,
       width: req.body?.width,
@@ -1957,6 +1960,10 @@ async function pushOrderToDelhivery(req, res, next) {
       order.courierPartner = shipmentRes.courierPartner || "Delhivery Express";
       order.delhiveryStatus = shipmentRes.status || "Manifested";
       if (shipmentRes.packageDetails) {
+        order.packageType = shipmentRes.packageDetails.packageType || "box";
+        order.plasticPackaging = Boolean(shipmentRes.packageDetails.plasticPackaging);
+        order.shippingMode = shipmentRes.packageDetails.shippingMode || "Surface";
+        order.isFragile = Boolean(shipmentRes.packageDetails.isFragile);
         order.packageWeight = shipmentRes.packageDetails.weight;
         order.packageDimensions = {
           length: shipmentRes.packageDetails.length,

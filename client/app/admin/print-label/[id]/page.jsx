@@ -283,7 +283,7 @@ export default function PrintLabelPage() {
 
           <div className="col-span-5 pl-2.5 py-2 flex flex-col justify-start">
             <p className="text-[10.5px] font-bold">
-              {isPrepaid ? "Pre-paid - Surface" : "COD - Surface"}
+              {`${isPrepaid ? "Pre-paid" : "COD"} - ${order.shippingMode || "Surface"}`}
             </p>
             <p className="text-[11px] font-bold mt-0.5">
               INR {order.totalAmount}

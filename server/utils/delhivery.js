@@ -23,6 +23,18 @@ function getApiToken() {
  */
 async function createDelhiveryShipment(order, user = {}, packageDetails = {}) {
   const token = getApiToken();
+  const rawType = String(packageDetails.packageType || "").toLowerCase();
+  const packageType = ["box", "card", "flyer"].includes(rawType) ? rawType : "box";
+  const plasticPackaging = packageType === "flyer" || packageType === "card";
+  const shippingMode = packageDetails.shippingMode === "Express" ? "Express" : "Surface";
+  const isFragile = Boolean(packageDetails.isFragile);
+
+  const defaultDimsByType = {
+    box: { weight: 500, length: 15, width: 15, height: 15 },
+    card: { weight: 200, length: 22, width: 16, height: 2 },
+    flyer: { weight: 300, length: 25, width: 20, height: 4 },
+  };
+  const defaults = defaultDimsByType[packageType] || defaultDimsByType.box;
 
   if (!token || token.includes("your_delhivery_api_token")) {
     console.warn("WARNING: DELHIVERY_API_TOKEN not configured in server/.env. Using mock mode.");
@@ -33,12 +45,16 @@ async function createDelhiveryShipment(order, user = {}, packageDetails = {}) {
       waybill: mockWaybill,
       courierPartner: "Delhivery Express",
       status: "Manifested",
-      message: `[MOCK] Delhivery shipment booked for Order ${order.orderNumber}. Waybill: ${mockWaybill}`,
+      message: `[MOCK] Delhivery (${shippingMode} · ${plasticPackaging ? "Flyer" : "Box"}) shipment booked for Order ${order.orderNumber}. Waybill: ${mockWaybill}`,
       packageDetails: {
-        weight: Number(packageDetails.weight) || 500,
-        length: Number(packageDetails.length) || 15,
-        width: Number(packageDetails.width) || 15,
-        height: Number(packageDetails.height) || 15,
+        packageType,
+        plasticPackaging,
+        shippingMode,
+        isFragile,
+        weight: Number(packageDetails.weight) || defaults.weight,
+        length: Number(packageDetails.length) || defaults.length,
+        width: Number(packageDetails.width) || defaults.width,
+        height: Number(packageDetails.height) || defaults.height,
       },
     };
   }
@@ -46,11 +62,11 @@ async function createDelhiveryShipment(order, user = {}, packageDetails = {}) {
   const baseUrl = getBaseUrl();
   const pickupLocation = process.env.DELHIVERY_PICKUP_LOCATION || "prada";
 
-  // Use admin-entered dimensions and weight if provided, else standard defaults
-  const boxLength = Math.max(1, Number(packageDetails.length) || 15);
-  const boxWidth = Math.max(1, Number(packageDetails.width) || 15);
-  const boxHeight = Math.max(1, Number(packageDetails.height) || 15);
-  const packageWeightGrams = Math.max(100, Number(packageDetails.weight) || 500);
+  // Use admin-entered dimensions and weight if provided, else type-based defaults
+  const boxLength = Math.max(1, Number(packageDetails.length) || defaults.length);
+  const boxWidth = Math.max(1, Number(packageDetails.width) || defaults.width);
+  const boxHeight = Math.max(1, Number(packageDetails.height) || defaults.height);
+  const packageWeightGrams = Math.max(50, Number(packageDetails.weight) || defaults.weight);
 
   const totalItems = (order.items || []).reduce((sum, item) => sum + (item.quantity || 1), 0);
   const productsDesc = order.items.map((i) => `${i.title} (${i.size || "Standard"}/${i.finish || "Matte"}) x${i.quantity}`).join(", ").slice(0, 200);
@@ -58,41 +74,46 @@ async function createDelhiveryShipment(order, user = {}, packageDetails = {}) {
   const customerName = (user.name || order.shippingAddress.name || "Customer").trim();
   const customerPhone = (order.shippingAddress.phone || user.phone || "").replace(/\D/g, "");
 
+  const shipmentEntry = {
+    name: customerName,
+    add: `${order.shippingAddress.addressLine1} ${order.shippingAddress.addressLine2 || ""}`.trim(),
+    pin: order.shippingAddress.pincode,
+    city: order.shippingAddress.city,
+    state: order.shippingAddress.state,
+    country: order.shippingAddress.country || "India",
+    phone: customerPhone,
+    order: order.orderNumber,
+    payment_mode: "Prepaid",
+    return_pin: process.env.DELHIVERY_RETURN_PINCODE || "394101",
+    return_city: process.env.DELHIVERY_RETURN_CITY || "Surat",
+    return_state: process.env.DELHIVERY_RETURN_STATE || "Gujarat",
+    return_country: "India",
+    return_add: process.env.DELHIVERY_RETURN_ADDRESS || "C-504, stair no. -1, Yamuna Palace, Satellite Rd, Sudama Chowk, Mota Varachha, Surat, Gujarat 394101",
+    return_name: process.env.DELHIVERY_RETURN_NAME || "MurtiPuja Studio",
+    return_phone: process.env.DELHIVERY_RETURN_PHONE || "+918866445729",
+    products_desc: productsDesc,
+    order_date: new Date(order.createdAt).toISOString().slice(0, 19).replace("T", " "),
+    total_amount: Number(order.totalAmount || 0),
+    cod_amount: 0,
+    seller_add: process.env.DELHIVERY_RETURN_ADDRESS || "C-504, stair no. -1, Yamuna Palace, Satellite Rd, Sudama Chowk, Mota Varachha, Surat, Gujarat 394101",
+    seller_name: "MurtiPuja",
+    seller_inv: order.orderNumber,
+    quantity: String(totalItems),
+    waybill: "", // Auto-assigned by Delhivery
+    shipment_length: boxLength,
+    shipment_width: boxWidth,
+    shipment_height: boxHeight,
+    weight: packageWeightGrams,
+    shipping_mode: shippingMode,
+    plastic_packaging: plasticPackaging,
+    pickup_location: pickupLocation,
+  };
+  if (isFragile) {
+    shipmentEntry.fragile_shipment = true;
+  }
+
   const shipmentData = {
-    shipments: [
-      {
-        name: customerName,
-        add: `${order.shippingAddress.addressLine1} ${order.shippingAddress.addressLine2 || ""}`.trim(),
-        pin: order.shippingAddress.pincode,
-        city: order.shippingAddress.city,
-        state: order.shippingAddress.state,
-        country: order.shippingAddress.country || "India",
-        phone: customerPhone,
-        order: order.orderNumber,
-        payment_mode: "Prepaid",
-        return_pin: process.env.DELHIVERY_RETURN_PINCODE || "394101",
-        return_city: process.env.DELHIVERY_RETURN_CITY || "Surat",
-        return_state: process.env.DELHIVERY_RETURN_STATE || "Gujarat",
-        return_country: "India",
-        return_add: process.env.DELHIVERY_RETURN_ADDRESS || "C-504, stair no. -1, Yamuna Palace, Satellite Rd, Sudama Chowk, Mota Varachha, Surat, Gujarat 394101",
-        return_name: process.env.DELHIVERY_RETURN_NAME || "MurtiPuja Studio",
-        return_phone: process.env.DELHIVERY_RETURN_PHONE || "+918866445729",
-        products_desc: productsDesc,
-        order_date: new Date(order.createdAt).toISOString().slice(0, 19).replace("T", " "),
-        total_amount: Number(order.totalAmount || 0),
-        cod_amount: 0,
-        seller_add: process.env.DELHIVERY_RETURN_ADDRESS || "C-504, stair no. -1, Yamuna Palace, Satellite Rd, Sudama Chowk, Mota Varachha, Surat, Gujarat 394101",
-        seller_name: "MurtiPuja",
-        seller_inv: order.orderNumber,
-        quantity: String(totalItems),
-        waybill: "", // Auto-assigned by Delhivery
-        shipment_length: boxLength,
-        shipment_width: boxWidth,
-        shipment_height: boxHeight,
-        weight: packageWeightGrams,
-        pickup_location: pickupLocation,
-      },
-    ],
+    shipments: [shipmentEntry],
     pickup_location: {
       name: pickupLocation,
     },
@@ -129,6 +150,10 @@ async function createDelhiveryShipment(order, user = {}, packageDetails = {}) {
         remarks: pkg.remarks,
         rawResponse: resData,
         packageDetails: {
+          packageType,
+          plasticPackaging,
+          shippingMode,
+          isFragile,
           weight: packageWeightGrams,
           length: boxLength,
           width: boxWidth,
@@ -147,6 +172,10 @@ async function createDelhiveryShipment(order, user = {}, packageDetails = {}) {
       courierPartner: "Delhivery Express",
       rawResponse: resData,
       packageDetails: {
+        packageType,
+        plasticPackaging,
+        shippingMode,
+        isFragile,
         weight: packageWeightGrams,
         length: boxLength,
         width: boxWidth,
