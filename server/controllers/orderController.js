@@ -78,18 +78,76 @@ async function sendOrderStatusWhatsApp(order, newStatus) {
         );
         break;
 
-      case "cancelled":
-        await sendWhatsAppMessage(
-          phone,
-          `Hello ${customerName}, your MurtiPuja order #${order.orderNumber} has been cancelled. If you made an online payment, a full refund will be credited to your original payment source within 3-5 business days.`
-        );
+      case "cancelled": {
+        // Template: order_cancelled ({{1}}: Name, {{2}}: OrderID, {{3}}: Summary/Reason, {{4}}: TrackingUrl)
+        const cancelSummary =
+          order.paymentStatus === "refunded"
+            ? `Full refund of INR ${order.totalAmount} initiated (credits within 3-5 business days)`
+            : order.cancellationReason || "Cancelled as requested";
+        await sendWhatsAppTemplate(phone, "order_cancelled", [
+          customerName,
+          order.orderNumber,
+          cancelSummary,
+          trackingUrl,
+        ]);
         break;
+      }
 
       default:
         break;
     }
   } catch (err) {
     console.warn(`[WhatsApp Notification] Failed for order ${order.orderNumber} (${newStatus}):`, err.message);
+  }
+}
+
+/**
+ * Automated WhatsApp Notification for Return / Exchange Lifecycle
+ * Template: return_update ({{1}}: Name, {{2}}: OrderID, {{3}}: RequestType, {{4}}: StatusNote, {{5}}: ReturnTrackUrl)
+ */
+async function sendReturnWhatsApp(order, statusNote) {
+  try {
+    const phone = order.shippingAddress?.phone || order.user?.phone;
+    if (!phone) return;
+
+    const customerName = order.shippingAddress?.fullName || order.user?.name || "Customer";
+    const reqType = order.returnRequest?.requestType === "exchange" ? "Exchange Request" : "Return Request";
+    const clientBaseUrl = (process.env.CLIENT_URL || "https://murtipuja.com").replace(/\/+$/, "");
+    const returnTrackUrl = `${clientBaseUrl}/return-and-exchange/track`;
+
+    await sendWhatsAppTemplate(phone, "return_update", [
+      customerName,
+      order.orderNumber,
+      reqType,
+      statusNote || "Return request updated",
+      returnTrackUrl,
+    ]);
+  } catch (err) {
+    console.warn(`[WhatsApp Return Notification] Failed for order ${order.orderNumber}:`, err.message);
+  }
+}
+
+/**
+ * Automated WhatsApp Notification when a Razorpay Refund is Initiated
+ * Template: refund_processed ({{1}}: Name, {{2}}: OrderID, {{3}}: AmountINR, {{4}}: RefundID, {{5}}: Reason)
+ */
+async function sendRefundWhatsApp(order, { amount, refundId, reason }) {
+  try {
+    const phone = order.shippingAddress?.phone || order.user?.phone;
+    if (!phone) return;
+
+    const customerName = order.shippingAddress?.fullName || order.user?.name || "Customer";
+    const refundAmt = Number(amount ?? order.totalAmount ?? 0);
+
+    await sendWhatsAppTemplate(phone, "refund_processed", [
+      customerName,
+      order.orderNumber,
+      refundAmt,
+      refundId || "Initiated via Razorpay",
+      reason || "Order refund processed",
+    ]);
+  } catch (err) {
+    console.warn(`[WhatsApp Refund Notification] Failed for order ${order.orderNumber}:`, err.message);
   }
 }
 
@@ -672,9 +730,13 @@ async function cancelMyOrder(req, res, next) {
             },
           });
           order.paymentStatus = "refunded";
+          if (!order.paymentInfo) order.paymentInfo = {};
+          order.paymentInfo.razorpayRefundId = refundInfo.id;
         } else {
           refundInfo = { id: `rfnd_mock_cancel_${Date.now()}`, simulated: true };
           order.paymentStatus = "refunded";
+          if (!order.paymentInfo) order.paymentInfo = {};
+          order.paymentInfo.razorpayRefundId = refundInfo.id;
         }
       } catch (refundErr) {
         console.error("[Cancel Order] Razorpay refund error:", refundErr.message);
@@ -697,16 +759,14 @@ async function cancelMyOrder(req, res, next) {
 
     await order.save();
 
-    // Send WhatsApp notification
-    try {
-      if (order.shippingAddress?.phone) {
-        await sendWhatsAppMessage(
-          order.shippingAddress.phone,
-          `Hi ${req.user.name || "Customer"}, your MurtiPuja order #${order.orderNumber} has been successfully cancelled. A 100% refund of ₹${order.totalAmount} has been initiated back to your original payment method.`
-        );
-      }
-    } catch (msgErr) {
-      console.warn("[Cancel Order] WhatsApp notification skipped:", msgErr.message);
+    // Send WhatsApp notifications (cancel + refund if processed)
+    sendOrderStatusWhatsApp(order, "cancelled");
+    if (order.paymentStatus === "refunded") {
+      sendRefundWhatsApp(order, {
+        amount: order.totalAmount,
+        refundId: order.paymentInfo?.razorpayRefundId || refundInfo?.id,
+        reason: order.cancellationReason || "Order cancelled within 24 hours",
+      });
     }
 
     return res.status(200).json({
@@ -907,6 +967,10 @@ async function createReturnRequest(req, res, next) {
 
     await order.save();
 
+    if (!isUpgradePaymentRequired) {
+      sendReturnWhatsApp(order, "We have received your request and our team will review it within 24–48 hours.");
+    }
+
     const razorpayKeyId = process.env.RAZORPAY_KEY_ID || "";
     return res.status(200).json({
       order,
@@ -957,6 +1021,8 @@ async function payExchangeDifference(req, res, next) {
       razorpaySignature,
     };
     await order.save();
+
+    sendReturnWhatsApp(order, "Upgrade payment received. Your exchange request is now under review.");
 
     return res.status(200).json({
       success: true,
@@ -1096,6 +1162,13 @@ async function reviewReturnRequest(req, res, next) {
     order.returnRequest.resolvedAt = new Date();
 
     await order.save();
+
+    if (status === "approved") {
+      sendReturnWhatsApp(order, "Approved! Reverse pickup or return instructions are being arranged.");
+    } else if (status === "rejected") {
+      sendReturnWhatsApp(order, "Unable to approve — please check your order page or contact support for details.");
+    }
+
     return res.status(200).json(order);
   } catch (error) {
     next(error);
@@ -1250,6 +1323,33 @@ async function markReturnReceived(req, res, next) {
     }
 
     await order.save();
+
+    // Send WhatsApp notifications for Return/Exchange completion & Refund
+    if (order.returnRequest?.requestType === "return" && order.paymentStatus === "refunded") {
+      sendRefundWhatsApp(order, {
+        amount: order.totalAmount,
+        refundId: order.paymentInfo?.razorpayRefundId,
+        reason: "Returned item received and verified at MurtiPuja warehouse",
+      });
+    } else if (order.returnRequest?.requestType === "exchange") {
+      if (inspectionResult === "transit_damaged_50_percent" && order.returnRequest.transitDamageCompensationAmount > 0) {
+        sendRefundWhatsApp(order, {
+          amount: order.returnRequest.transitDamageCompensationAmount,
+          refundId: order.returnRequest.transitDamageRefundId,
+          reason: "50% transit damage compensation refund",
+        });
+      } else {
+        if (order.returnRequest.differencePaymentStatus === "refunded" && order.returnRequest.priceDifference < 0) {
+          sendRefundWhatsApp(order, {
+            amount: Math.abs(order.returnRequest.priceDifference),
+            refundId: order.returnRequest.differencePaymentInfo?.refundId,
+            reason: "Exchange surplus price difference refund",
+          });
+        }
+        sendReturnWhatsApp(order, "Item received safely! Your replacement order is now being dispatched.");
+      }
+    }
+
     return res.status(200).json(order);
   } catch (error) {
     next(error);
@@ -2351,22 +2451,16 @@ async function adminCancelOrderHandler(req, res, next) {
 
     await order.save();
 
-    // 4. Send WhatsApp Notification to Customer
-    try {
-      const customerPhone = order.shippingAddress?.phone || order.user?.phone;
-      const customerName = order.user?.name || order.shippingAddress?.name || "Customer";
-      if (customerPhone) {
-        let msg = `Hello ${customerName}, your MurtiPuja order #${order.orderNumber} has been cancelled by our store.`;
-        if (order.paymentStatus === "refunded") {
-          msg += ` A 100% refund of ₹${order.totalAmount} has been initiated directly to your original payment method (Refund ID: ${order.paymentInfo?.razorpayRefundId || "Completed"}). It will reflect in your UPI/Bank within 24–48 hours.`;
-        }
-        await sendWhatsAppMessage(customerPhone, msg);
-      }
-    } catch (msgErr) {
-      console.warn("[Admin Cancel] WhatsApp notification skipped:", msgErr.message);
-    }
-
+    // 4. Send WhatsApp Notifications to Customer (Cancel + Refund if refunded)
     const populatedOrder = await Order.findById(order._id).populate("user", "name phone email");
+    sendOrderStatusWhatsApp(populatedOrder || order, "cancelled");
+    if (order.paymentStatus === "refunded") {
+      sendRefundWhatsApp(populatedOrder || order, {
+        amount: order.totalAmount,
+        refundId: order.paymentInfo?.razorpayRefundId,
+        reason: order.cancellationReason || "Order cancelled by store",
+      });
+    }
 
     return res.status(200).json({
       success: true,
