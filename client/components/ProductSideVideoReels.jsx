@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { formatImageUrl } from "@/lib/api";
 import { useCart } from "@/context/CartContext";
 
@@ -11,7 +12,29 @@ export default function ProductSideVideoReels({ videos = [], product }) {
   const [activeVideoUrl, setActiveVideoUrl] = useState(null);
   const [isMuted, setIsMuted] = useState(false);
   const [addStatus, setAddStatus] = useState("");
+  const [mounted, setMounted] = useState(false);
   const modalVideoRef = useRef(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!activeVideoUrl) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setActiveVideoUrl(null);
+        if (modalVideoRef.current) modalVideoRef.current.pause();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow || "unset";
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [activeVideoUrl]);
 
   const { addItem } = useCart();
 
@@ -189,25 +212,25 @@ export default function ProductSideVideoReels({ videos = [], product }) {
         )}
       </div>
 
-      {/* Full-Screen Vertical Reel Modal with Product Card & Add to Cart */}
-      {activeVideoUrl && (
+      {/* Full-Screen Vertical Reel Modal with Product Card & Add to Cart (Portaled to document.body for exact viewport centering) */}
+      {mounted && activeVideoUrl && createPortal(
         <div
           onClick={handleCloseModal}
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 animate-fadeIn"
+          className="fixed inset-0 z-[9999] bg-black/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-fadeIn font-display"
         >
           {/* Vertical Reel Container */}
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-[360px] sm:max-w-[400px] h-[82vh] max-h-[720px] rounded-2xl overflow-hidden bg-black shadow-[0_25px_60px_rgba(0,0,0,0.7)] border border-white/15 flex flex-col justify-between"
+            className="relative w-full max-w-[380px] sm:max-w-[420px] h-[86vh] max-h-[760px] rounded-2xl overflow-hidden bg-black shadow-[0_25px_60px_rgba(0,0,0,0.75)] border border-white/20 flex flex-col justify-between"
           >
-            {/* Full Background Vertical Video */}
+            {/* Centered Video */}
             <video
               ref={modalVideoRef}
               src={activeVideoUrl}
               autoPlay
               loop
               playsInline
-              className="absolute inset-0 w-full h-full object-cover"
+              className="absolute inset-0 w-full h-full object-contain bg-black"
             />
 
             {/* Ambient Shadow Gradients */}
@@ -289,7 +312,8 @@ export default function ProductSideVideoReels({ videos = [], product }) {
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
