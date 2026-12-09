@@ -50,13 +50,7 @@ export default function RelatedDropsCarousel({ products = [], currentDeity = "" 
         {/* Section Header */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-stone-200 mb-6">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 bg-amber-500 rounded-full animate-pulse" />
-              <p className="text-[11px] sm:text-xs uppercase tracking-widest text-amber-800 font-extrabold">
-                Sacred Companions
-              </p>
-            </div>
-            <h2 className="font-display text-2xl sm:text-3xl md:text-4xl text-neutral-900 font-extrabold uppercase tracking-tight mt-1">
+            <h2 className="font-display text-2xl sm:text-3xl md:text-4xl text-neutral-900 font-extrabold uppercase tracking-tight">
               Related Drops
             </h2>
           </div>

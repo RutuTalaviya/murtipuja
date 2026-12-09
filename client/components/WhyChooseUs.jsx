@@ -210,7 +210,7 @@ export default function WhyChooseUs({ brandName = "MurtiPuja" }) {
   ];
 
   return (
-    <section className="w-full py-14 md:py-20 bg-white">
+    <section className="w-full py-14 md:py-20 bg-white border-t-2 border-stone-200">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Section Heading */}
         <h2 className="text-center font-display text-base sm:text-lg md:text-xl font-normal text-neutral-800 mb-12 md:mb-16 tracking-wide">
