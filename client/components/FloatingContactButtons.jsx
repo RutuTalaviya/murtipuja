@@ -2,8 +2,6 @@
 
 import { usePathname } from "next/navigation";
 
-const SUPPORT_PHONE_E164 = "+918866445729";
-const SUPPORT_PHONE_DISPLAY = "+91 88664 45729";
 const WHATSAPP_URL =
   "https://wa.me/918866445729?text=Hi%20MurtiPuja%20Support,%20I%20have%20an%20inquiry.";
 
@@ -17,39 +15,14 @@ export default function FloatingContactButtons() {
 
   return (
     <div className="print:hidden">
-      {/* Bottom-Left Floating Call Button */}
-      <a
-        href={`tel:${SUPPORT_PHONE_E164}`}
-        aria-label={`Call MurtiPuja Support at ${SUPPORT_PHONE_DISPLAY}`}
-        title={`Call ${SUPPORT_PHONE_DISPLAY}`}
-        className="group fixed bottom-5 left-4 sm:bottom-7 sm:left-6 z-40 inline-flex items-center gap-2 focus:outline-none"
-      >
-        <span className="p-1.5 rounded-full bg-sky-500/15 ring-1 ring-sky-500/25 shadow-lg transition-transform duration-200 group-hover:scale-105">
-          <span className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#1E88E5] group-hover:bg-[#1976D2] text-white flex items-center justify-center shadow-md transition-colors">
-            <svg
-              width="22"
-              height="22"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              aria-hidden="true"
-            >
-              <path d="M6.62 10.79a15.053 15.053 0 006.59 6.59l2.2-2.2a1 1 0 011.01-.24c1.12.37 2.33.57 3.58.57a1 1 0 011 1V20a1 1 0 01-1 1C10.61 21 3 13.39 3 4a1 1 0 011-1h3.5a1 1 0 011 1c0 1.25.2 2.46.57 3.58a1 1 0 01-.25 1.01l-2.2 2.2z" />
-            </svg>
-          </span>
-        </span>
-        <span className="hidden sm:inline-block opacity-0 -translate-x-1 pointer-events-none group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 bg-neutral-900 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg shadow-md whitespace-nowrap">
-          Call {SUPPORT_PHONE_DISPLAY}
-        </span>
-      </a>
-
-      {/* Bottom-Right Floating WhatsApp Button */}
+      {/* Bottom-Left Floating WhatsApp Button */}
       <a
         href={WHATSAPP_URL}
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Chat on WhatsApp with MurtiPuja Support"
         title="Chat on WhatsApp"
-        className="group fixed bottom-5 right-4 sm:bottom-7 sm:right-6 z-40 inline-flex flex-row-reverse items-center gap-2 focus:outline-none"
+        className="group fixed bottom-5 left-4 sm:bottom-7 sm:left-6 z-40 inline-flex items-center gap-2 focus:outline-none"
       >
         <span className="p-1.5 rounded-full bg-emerald-500/15 ring-1 ring-emerald-500/25 shadow-lg transition-transform duration-200 group-hover:scale-105">
           <span className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[#25D366] group-hover:bg-[#20BA5A] text-white flex items-center justify-center shadow-md transition-colors">
@@ -64,11 +37,10 @@ export default function FloatingContactButtons() {
             </svg>
           </span>
         </span>
-        <span className="hidden sm:inline-block opacity-0 translate-x-1 pointer-events-none group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 bg-neutral-900 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg shadow-md whitespace-nowrap">
+        <span className="hidden sm:inline-block opacity-0 -translate-x-1 pointer-events-none group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-200 bg-neutral-900 text-white text-[11px] font-bold px-2.5 py-1 rounded-lg shadow-md whitespace-nowrap">
           WhatsApp Support
         </span>
       </a>
     </div>
   );
 }
-

@@ -13,12 +13,10 @@ export default function VideoReelsCarousel({ videos = [] }) {
   const [canScrollRight, setCanScrollRight] = useState(true);
   const [scrollProgress, setScrollProgress] = useState(0);
 
-  // Muted & playing states for each video card
-  const [mutedStates, setMutedStates] = useState({});
+  // Playing states for each video card
   const [playingStates, setPlayingStates] = useState({});
   // Fullscreen single-video modal state
   const [activeReel, setActiveReel] = useState(null);
-  const [modalMuted, setModalMuted] = useState(false);
   const [mounted, setMounted] = useState(false);
   const modalVideoRef = useRef(null);
   const manualPauseRef = useRef({});
@@ -122,21 +120,6 @@ export default function VideoReelsCarousel({ videos = [] }) {
     });
   };
 
-  const toggleMute = (e, videoId) => {
-    e.stopPropagation();
-    setMutedStates((prev) => {
-      const nextState = !prev[videoId];
-      const el = videoElementsRef.current[videoId];
-      if (el) {
-        el.muted = !nextState;
-      }
-      return {
-        ...prev,
-        [videoId]: nextState,
-      };
-    });
-  };
-
   const togglePlayPause = (e, videoId) => {
     e.stopPropagation();
     const el = videoElementsRef.current[videoId];
@@ -157,27 +140,18 @@ export default function VideoReelsCarousel({ videos = [] }) {
 
   const openFullscreenReel = (video) => {
     setActiveReel(video);
-    setModalMuted(false);
     setTimeout(() => {
       if (modalVideoRef.current) {
         modalVideoRef.current.currentTime = 0;
+        modalVideoRef.current.muted = false;
         modalVideoRef.current.play().catch(() => {
           if (modalVideoRef.current) {
             modalVideoRef.current.muted = true;
-            setModalMuted(true);
             modalVideoRef.current.play().catch(() => {});
           }
         });
       }
     }, 60);
-  };
-
-  const toggleModalMute = (e) => {
-    e.stopPropagation();
-    if (modalVideoRef.current) {
-      modalVideoRef.current.muted = !modalVideoRef.current.muted;
-      setModalMuted(modalVideoRef.current.muted);
-    }
   };
 
   if (videoList.length === 0) return null;
@@ -269,7 +243,6 @@ export default function VideoReelsCarousel({ videos = [] }) {
           >
             {videoList.map((video, idx) => {
               const vidKey = video._id || `vid_${idx}`;
-              const isUnmuted = Boolean(mutedStates[vidKey]);
               const isPlaying = Boolean(playingStates[vidKey]);
 
               return (
@@ -290,7 +263,7 @@ export default function VideoReelsCarousel({ videos = [] }) {
                         src={formatImageUrl(video.videoUrl)}
                         poster={formatImageUrl(video.thumbnailUrl) || undefined}
                         loop
-                        muted={!isUnmuted}
+                        muted
                         playsInline
                         preload="metadata"
                         onPlay={() => setPlayingStates((prev) => ({ ...prev, [vidKey]: true }))}
@@ -309,24 +282,6 @@ export default function VideoReelsCarousel({ videos = [] }) {
 
                   {/* Gradient Overlay */}
                   <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-black/40 pointer-events-none rounded-none" />
-
-                  {/* Top Bar inside Card */}
-                  <div className="absolute top-3.5 inset-x-3.5 flex justify-between items-center z-10">
-                    <span className="inline-flex items-center gap-1.5 bg-black/80 text-white border border-white/30 px-2.5 py-1 rounded-none text-[9.5px] font-extrabold uppercase tracking-widest">
-                      <span className="w-1.5 h-1.5 rounded-none bg-red-500 animate-pulse" />
-                      <span>{video.badge || "4K REEL"}</span>
-                    </span>
-
-                    {/* Mute/Unmute toggle (Sharp Edge - Orange Hover) */}
-                    <button
-                      type="button"
-                      onClick={(e) => toggleMute(e, vidKey)}
-                      className="w-8 h-8 rounded-none bg-black/80 border border-white/30 text-white flex items-center justify-center text-xs hover:bg-gold hover:text-black hover:border-gold transition-colors cursor-pointer"
-                      title={isUnmuted ? "Mute" : "Unmute audio"}
-                    >
-                      {isUnmuted ? "🔊" : "🔇"}
-                    </button>
-                  </div>
 
                   {/* Center Interactive Start / Stop (Play / Pause) Button — Only toggles Play/Pause */}
                   {video.videoUrl && (
@@ -426,31 +381,16 @@ export default function VideoReelsCarousel({ videos = [] }) {
             onClick={(e) => e.stopPropagation()}
             className="relative w-full max-w-[500px] h-[92vh] max-h-[860px] flex flex-col items-center justify-center gap-3"
           >
-            {/* Top Bar */}
-            <div className="w-full flex items-center justify-between shrink-0">
-              <span className="inline-flex items-center gap-1.5 bg-black/80 text-white border border-white/30 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-widest">
-                <span className="w-1.5 h-1.5 bg-red-500 animate-pulse" />
-                <span>{activeReel.badge || "4K REEL"}</span>
-              </span>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={toggleModalMute}
-                  className="w-9 h-9 bg-black/80 border border-white/30 text-white hover:bg-gold hover:text-black hover:border-gold flex items-center justify-center text-sm transition-colors cursor-pointer"
-                  aria-label={modalMuted ? "Unmute" : "Mute"}
-                >
-                  {modalMuted ? "🔇" : "🔊"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveReel(null)}
-                  className="w-9 h-9 bg-black/80 border border-white/30 text-white hover:bg-gold hover:text-black hover:border-gold flex items-center justify-center text-base font-extrabold transition-colors cursor-pointer"
-                  aria-label="Close Fullscreen Video"
-                >
-                  ✕
-                </button>
-              </div>
+            {/* Top Bar (Close button only) */}
+            <div className="w-full flex items-center justify-end shrink-0">
+              <button
+                type="button"
+                onClick={() => setActiveReel(null)}
+                className="w-9 h-9 bg-black/80 border border-white/30 text-white hover:bg-gold hover:text-black hover:border-gold flex items-center justify-center text-base font-extrabold transition-colors cursor-pointer"
+                aria-label="Close Fullscreen Video"
+              >
+                ✕
+              </button>
             </div>
 
             {/* Perfectly Centered Video Frame */}
@@ -464,7 +404,6 @@ export default function VideoReelsCarousel({ videos = [] }) {
                   loop
                   controls
                   playsInline
-                  muted={modalMuted}
                   className="max-w-full max-h-full w-auto h-auto mx-auto object-contain bg-black"
                 />
               ) : activeReel.thumbnailUrl ? (
