@@ -100,6 +100,7 @@ export default function Navbar() {
   // User Account Popover Dropdown state & ref
   const [isUserMenuOpen, setUserMenuOpen] = useState(false);
   const userMenuRef = useRef(null);
+  const mobileUserDrawerRef = useRef(null);
 
   // Dynamic Navigation & Dropdown states (handled 100% from backend)
   const [navItems, setNavItems] = useState([]);
@@ -138,7 +139,9 @@ export default function Navbar() {
   // Close User Menu on click outside
   useEffect(() => {
     function handleClickOutside(event) {
-      if (userMenuRef.current && !userMenuRef.current.contains(event.target)) {
+      const inDesktopMenu = userMenuRef.current && userMenuRef.current.contains(event.target);
+      const inMobileDrawer = mobileUserDrawerRef.current && mobileUserDrawerRef.current.contains(event.target);
+      if (!inDesktopMenu && !inMobileDrawer) {
         setUserMenuOpen(false);
       }
     }
@@ -308,9 +311,10 @@ export default function Navbar() {
     return () => clearInterval(timer);
   }, [offersList.length]);
 
-  // Lock body scroll when mobile menu is open
+  // Lock body scroll when mobile menu or mobile account drawer is open
   useEffect(() => {
-    if (isMobileMenuOpen) {
+    const isMobileViewport = typeof window !== "undefined" && window.innerWidth < 768;
+    if (isMobileMenuOpen || (isUserMenuOpen && isMobileViewport)) {
       document.body.style.overflow = "hidden";
     } else {
       document.body.style.overflow = "unset";
@@ -318,7 +322,135 @@ export default function Navbar() {
     return () => {
       document.body.style.overflow = "unset";
     };
-  }, [isMobileMenuOpen]);
+  }, [isMobileMenuOpen, isUserMenuOpen]);
+
+  const renderUserMenuContent = () =>
+    !user ? (
+      <>
+        <h3 className="font-bold text-neutral-900 text-base sm:text-lg tracking-tight">
+          Welcome
+        </h3>
+        <p className="text-xs sm:text-[13px] text-neutral-500 font-medium mt-1 mb-4 leading-relaxed">
+          To access account and manage orders
+        </p>
+
+        <button
+          type="button"
+          onClick={() => {
+            setUserMenuOpen(false);
+            openLoginModal();
+          }}
+          className="block w-full bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs sm:text-sm py-3 px-4 text-center tracking-wider transition-colors shadow-sm uppercase font-sans border-2 border-orange-500 hover:border-orange-600 cursor-pointer"
+        >
+          LOGIN / SIGNUP
+        </button>
+
+        <div className="h-[1px] bg-neutral-200 my-4" />
+
+        <nav className="space-y-2.5 text-xs sm:text-sm font-bold text-neutral-800">
+          <Link href="/track-order" onClick={() => setUserMenuOpen(false)} className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5">
+            Track your Order
+          </Link>
+          <Link href="/return-and-exchange" onClick={() => setUserMenuOpen(false)} className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5">
+            File Return / Exchange
+          </Link>
+          <Link href="/track-return" onClick={() => setUserMenuOpen(false)} className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5">
+            Track Return Status
+          </Link>
+          <Link href="/refund-policy" onClick={() => setUserMenuOpen(false)} className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5">
+            Return Policy & Rules
+          </Link>
+          <Link href="/about" onClick={() => setUserMenuOpen(false)} className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5">
+            About Us
+          </Link>
+          <Link href="/contact" onClick={() => setUserMenuOpen(false)} className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5">
+            Contact Us
+          </Link>
+          <Link href="/faqs" onClick={() => setUserMenuOpen(false)} className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5">
+            FAQ
+          </Link>
+        </nav>
+      </>
+    ) : (
+      <>
+        <div className="flex items-center justify-between">
+          <h3 className="font-bold text-neutral-900 text-base tracking-tight truncate">
+            Welcome, <span className="text-black font-extrabold">{user.name || "Devotee"}</span>
+          </h3>
+          {user.role === "admin" && (
+            <span className="bg-orange-500 text-white text-[8.5px] font-extrabold px-1.5 py-0.5 uppercase tracking-wider ml-1">
+              Admin
+            </span>
+          )}
+        </div>
+        <p className="text-xs text-neutral-500 font-medium mt-0.5 mb-3.5 truncate">
+          {user.email || user.phone || "Logged in"}
+        </p>
+
+        <Link
+          href="/account/orders"
+          onClick={() => setUserMenuOpen(false)}
+          className="block w-full bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs sm:text-sm py-3 px-4 text-center tracking-wider transition-colors shadow-sm uppercase font-sans mb-3 border-2 border-orange-500 hover:border-orange-600"
+        >
+          MY ORDERS
+        </Link>
+
+        <div className="h-[1px] bg-neutral-200 my-3" />
+
+        <nav className="space-y-2 text-xs sm:text-sm font-bold text-neutral-800">
+          {user.role === "admin" && (
+            <Link
+              href="/admin"
+              onClick={() => setUserMenuOpen(false)}
+              className="block bg-neutral-900 hover:bg-orange-500 hover:text-white text-white py-2 px-3 text-xs font-extrabold uppercase tracking-wider flex items-center justify-between mb-2.5 transition-colors shadow-sm"
+            >
+              <span>Admin Panel</span>
+              <span>⚡</span>
+            </Link>
+          )}
+          <Link href="/account/orders" onClick={() => setUserMenuOpen(false)} className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5">
+            My Orders & History
+          </Link>
+          <Link href="/account/addresses" onClick={() => setUserMenuOpen(false)} className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5">
+            Saved Addresses
+          </Link>
+          <Link href="/track-order" onClick={() => setUserMenuOpen(false)} className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5">
+            Track your Order
+          </Link>
+          <Link href="/return-and-exchange" onClick={() => setUserMenuOpen(false)} className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5">
+            File Return / Exchange
+          </Link>
+          <Link href="/track-return" onClick={() => setUserMenuOpen(false)} className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5">
+            Track Return Status
+          </Link>
+          <Link href="/refund-policy" onClick={() => setUserMenuOpen(false)} className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5">
+            Return Policy & Rules
+          </Link>
+          <Link href="/about" onClick={() => setUserMenuOpen(false)} className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5">
+            About Us
+          </Link>
+          <Link href="/contact" onClick={() => setUserMenuOpen(false)} className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5">
+            Contact Us
+          </Link>
+          <Link href="/faqs" onClick={() => setUserMenuOpen(false)} className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5">
+            FAQ
+          </Link>
+        </nav>
+
+        <div className="h-[1px] bg-neutral-200 my-3" />
+
+        <button
+          onClick={() => {
+            setUserMenuOpen(false);
+            setLogoutConfirmOpen(true);
+          }}
+          className="w-full text-left text-xs font-extrabold text-red-600 hover:text-red-700 uppercase tracking-wider py-1 flex items-center justify-between group cursor-pointer"
+        >
+          <span>Log Out</span>
+          <span className="group-hover:translate-x-1 transition-transform">→</span>
+        </button>
+      </>
+    );
 
   return (
     <div className="sticky top-0 z-40 w-full flex flex-col font-display">
@@ -615,209 +747,10 @@ export default function Navbar() {
                 </svg>
               </button>
 
-              {/* Popover Dropdown Card */}
+              {/* Desktop Popover Dropdown Card */}
               {isUserMenuOpen && (
-                <div className="absolute right-0 top-full mt-2 w-[280px] sm:w-[320px] bg-white border-2 border-black shadow-2xl p-5 sm:p-6 z-50 text-left animate-fadeIn font-sans">
-                  {!user ? (
-                    <>
-                      {/* Welcome Section */}
-                      <h3 className="font-bold text-neutral-900 text-base sm:text-lg tracking-tight">
-                        Welcome
-                      </h3>
-                      <p className="text-xs sm:text-[13px] text-neutral-500 font-medium mt-1 mb-4 leading-relaxed">
-                        To access account and manage orders
-                      </p>
-
-                      {/* Vibrant Orange LOGIN / SIGNUP Button (Opens Comet-style Modal) */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUserMenuOpen(false);
-                          openLoginModal();
-                        }}
-                        className="block w-full bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs sm:text-sm py-3 px-4 text-center tracking-wider transition-colors shadow-sm uppercase font-sans border-2 border-orange-500 hover:border-orange-600 cursor-pointer"
-                      >
-                        LOGIN / SIGNUP
-                      </button>
-
-                      {/* Divider */}
-                      <div className="h-[1px] bg-neutral-200 my-4" />
-
-                      {/* Menu Navigation Links */}
-                      <nav className="space-y-2.5 text-xs sm:text-sm font-bold text-neutral-800">
-                        <Link
-                          href="/track-order"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5"
-                        >
-                          Track your Order
-                        </Link>
-                        <Link
-                          href="/return-and-exchange"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5"
-                        >
-                          File Return / Exchange
-                        </Link>
-                        <Link
-                          href="/track-return"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5"
-                        >
-                          Track Return Status
-                        </Link>
-                        <Link
-                          href="/refund-policy"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5"
-                        >
-                          Return Policy & Rules
-                        </Link>
-                        <Link
-                          href="/about"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5"
-                        >
-                          About Us
-                        </Link>
-                        <Link
-                          href="/contact"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5"
-                        >
-                          Contact Us
-                        </Link>
-                        <Link
-                          href="/faqs"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5"
-                        >
-                          FAQ
-                        </Link>
-                      </nav>
-                    </>
-                  ) : (
-                    <>
-                      {/* Logged-In User Details */}
-                      <div className="flex items-center justify-between">
-                        <h3 className="font-bold text-neutral-900 text-base tracking-tight truncate">
-                          Welcome, <span className="text-black font-extrabold">{user.name || "Devotee"}</span>
-                        </h3>
-                        {user.role === "admin" && (
-                          <span className="bg-orange-500 text-white text-[8.5px] font-extrabold px-1.5 py-0.5 uppercase tracking-wider ml-1">
-                            Admin
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-neutral-500 font-medium mt-0.5 mb-3.5 truncate">
-                        {user.email || user.phone || "Logged in"}
-                      </p>
-
-                      {/* Action Button */}
-                      <Link
-                        href="/account/orders"
-                        onClick={() => setUserMenuOpen(false)}
-                        className="block w-full bg-orange-500 hover:bg-orange-600 text-white font-extrabold text-xs sm:text-sm py-3 px-4 text-center tracking-wider transition-colors shadow-sm uppercase font-sans mb-3 border-2 border-orange-500 hover:border-orange-600"
-                      >
-                        MY ORDERS
-                      </Link>
-
-                      {/* Divider */}
-                      <div className="h-[1px] bg-neutral-200 my-3" />
-
-                      {/* Menu Navigation Links */}
-                      <nav className="space-y-2 text-xs sm:text-sm font-bold text-neutral-800">
-                        {user.role === "admin" && (
-                          <Link
-                            href="/admin"
-                            onClick={() => setUserMenuOpen(false)}
-                            className="block bg-neutral-900 hover:bg-orange-500 hover:text-white text-white py-2 px-3 text-xs font-extrabold uppercase tracking-wider flex items-center justify-between mb-2.5 transition-colors shadow-sm"
-                          >
-                            <span>Admin Panel</span>
-                            <span>⚡</span>
-                          </Link>
-                        )}
-                        <Link
-                          href="/account/orders"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5"
-                        >
-                          My Orders & History
-                        </Link>
-                        <Link
-                          href="/account/addresses"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5"
-                        >
-                          Saved Addresses
-                        </Link>
-                        <Link
-                          href="/track-order"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5"
-                        >
-                          Track your Order
-                        </Link>
-                        <Link
-                          href="/return-and-exchange"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5"
-                        >
-                          File Return / Exchange
-                        </Link>
-                        <Link
-                          href="/track-return"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5"
-                        >
-                          Track Return Status
-                        </Link>
-                        <Link
-                          href="/refund-policy"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5"
-                        >
-                          Return Policy & Rules
-                        </Link>
-                        <Link
-                          href="/about"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5"
-                        >
-                          About Us
-                        </Link>
-                        <Link
-                          href="/contact"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5"
-                        >
-                          Contact Us
-                        </Link>
-                        <Link
-                          href="/faqs"
-                          onClick={() => setUserMenuOpen(false)}
-                          className="block hover:text-orange-500 hover:translate-x-1 transition-all py-0.5"
-                        >
-                          FAQ
-                        </Link>
-                      </nav>
-
-                      {/* Divider */}
-                      <div className="h-[1px] bg-neutral-200 my-3" />
-
-                      {/* Logout Trigger */}
-                      <button
-                        onClick={() => {
-                          setUserMenuOpen(false);
-                          setLogoutConfirmOpen(true);
-                        }}
-                        className="w-full text-left text-xs font-extrabold text-red-600 hover:text-red-700 uppercase tracking-wider py-1 flex items-center justify-between group cursor-pointer"
-                      >
-                        <span>Log Out</span>
-                        <span className="group-hover:translate-x-1 transition-transform">→</span>
-                      </button>
-                    </>
-                  )}
+                <div className="hidden md:block absolute right-0 top-full mt-2 w-[320px] bg-white border-2 border-black shadow-2xl p-6 z-50 text-left animate-fadeIn font-sans">
+                  {renderUserMenuContent()}
                 </div>
               )}
             </div>
@@ -1066,12 +999,6 @@ export default function Navbar() {
               <div className="pt-6 border-t-2 border-black space-y-4">
                 <div className="space-y-1">
                   <p className="text-[10px] uppercase font-bold tracking-widest text-black font-extrabold">Need Help?</p>
-                  <p className="text-xs flex flex-wrap gap-1 text-black/70">
-                    <span>Call:</span>
-                    <a href="tel:+918866445729" className="font-semibold text-black hover:text-orange-500 underline">
-                      +91 88664 45729
-                    </a>
-                  </p>
                   <p className="text-xs text-black/70 truncate">
                     <span>Email: </span>
                     <a href="mailto:support@murtipuja.com" className="hover:text-orange-500 underline">
@@ -1113,6 +1040,39 @@ export default function Navbar() {
                   </button>
                 )}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile User Account Slide-out Drawer (Opens cleanly on Right Side) */}
+      {isUserMenuOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end md:hidden font-sans">
+          <div
+            onClick={() => setUserMenuOpen(false)}
+            className="absolute inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300"
+          />
+          <div
+            ref={mobileUserDrawerRef}
+            className="relative ml-auto w-72 max-w-[85vw] h-full bg-white border-l-2 border-black flex flex-col z-10 shadow-2xl"
+          >
+            <div className="p-4 border-b-2 border-black flex items-center justify-between">
+              <span className="text-xs font-extrabold uppercase tracking-widest text-black">
+                My Account
+              </span>
+              <button
+                type="button"
+                onClick={() => setUserMenuOpen(false)}
+                aria-label="Close Account Menu"
+                className="w-8 h-8 rounded-none border border-black hover:bg-orange-500 hover:text-white hover:border-orange-500 flex items-center justify-center text-black transition-colors cursor-pointer"
+              >
+                <svg width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-5 text-left">
+              {renderUserMenuContent()}
             </div>
           </div>
         </div>

@@ -14,13 +14,33 @@ export default function VideoReelsCarousel({ videos = [] }) {
 
   // Muted states for each video (default: muted for silent autoplay compliance)
   const [mutedStates, setMutedStates] = useState({});
-  // Playing states (default: playing)
-  const [playingStates, setPlayingStates] = useState({});
+  // Fullscreen single-video modal state
+  const [activeReel, setActiveReel] = useState(null);
+  const [modalMuted, setModalMuted] = useState(false);
+  const modalVideoRef = useRef(null);
 
   const videoList = Array.isArray(videos) && videos.length > 0 ? videos : [];
 
   // Ref map to manage video elements
   const videoElementsRef = useRef({});
+
+  // Handle Escape key & background video pause when single reel fullscreen is open
+  useEffect(() => {
+    if (!activeReel) return;
+    Object.values(videoElementsRef.current).forEach((el) => {
+      if (el && !el.paused) el.pause();
+    });
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setActiveReel(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow || "unset";
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [activeReel]);
 
   // Intelligent IntersectionObserver to play ONLY in-view videos (60fps mobile scrolling)
   useEffect(() => {
@@ -107,15 +127,28 @@ export default function VideoReelsCarousel({ videos = [] }) {
     });
   };
 
-  const togglePlayPause = (videoId) => {
-    const el = videoElementsRef.current[videoId];
-    if (!el) return;
-    if (el.paused) {
-      el.play().catch(() => {});
-      setPlayingStates((prev) => ({ ...prev, [videoId]: true }));
-    } else {
-      el.pause();
-      setPlayingStates((prev) => ({ ...prev, [videoId]: false }));
+  const openFullscreenReel = (video) => {
+    setActiveReel(video);
+    setModalMuted(false);
+    setTimeout(() => {
+      if (modalVideoRef.current) {
+        modalVideoRef.current.currentTime = 0;
+        modalVideoRef.current.play().catch(() => {
+          if (modalVideoRef.current) {
+            modalVideoRef.current.muted = true;
+            setModalMuted(true);
+            modalVideoRef.current.play().catch(() => {});
+          }
+        });
+      }
+    }, 60);
+  };
+
+  const toggleModalMute = (e) => {
+    e.stopPropagation();
+    if (modalVideoRef.current) {
+      modalVideoRef.current.muted = !modalVideoRef.current.muted;
+      setModalMuted(modalVideoRef.current.muted);
     }
   };
 
@@ -208,13 +241,12 @@ export default function VideoReelsCarousel({ videos = [] }) {
           >
             {videoList.map((video, idx) => {
               const isUnmuted = Boolean(mutedStates[video._id]);
-              const isPaused = playingStates[video._id] === false;
 
               return (
                 <div
                   key={video._id || idx}
                   style={{ scrollSnapAlign: "start" }}
-                  onClick={() => togglePlayPause(video._id)}
+                  onClick={() => openFullscreenReel(video)}
                   className="reel-card group relative w-[250px] sm:w-[280px] md:w-[310px] aspect-[9/16] flex-shrink-0 rounded-none overflow-hidden bg-neutral-950 border-2 border-black cursor-pointer transition-all duration-300 hover:-translate-y-1.5 shadow-sm"
                 >
                   {/* Autoplaying Video Element (Square/Sharp Edges) */}
@@ -252,25 +284,21 @@ export default function VideoReelsCarousel({ videos = [] }) {
                       <span>{video.badge || "4K REEL"}</span>
                     </span>
 
-                    {/* Mute/Unmute toggle (Sharp Edge) */}
+                    {/* Mute/Unmute toggle (Sharp Edge - Orange Hover) */}
                     <button
                       type="button"
                       onClick={(e) => toggleMute(e, video._id)}
-                      className="w-8 h-8 rounded-none bg-black/80 border border-white/30 text-white flex items-center justify-center text-xs hover:bg-white hover:text-black transition-colors cursor-pointer"
+                      className="w-8 h-8 rounded-none bg-black/80 border border-white/30 text-white flex items-center justify-center text-xs hover:bg-gold hover:text-black hover:border-gold transition-colors cursor-pointer"
                       title={isUnmuted ? "Mute" : "Unmute audio"}
                     >
                       {isUnmuted ? "🔊" : "🔇"}
                     </button>
                   </div>
 
-                  {/* Center Play/Pause indicator icon when paused or hovered */}
+                  {/* Center Fullscreen Play Button Indicator (Orange Hover) */}
                   <div className="absolute inset-0 flex items-center justify-center z-10 pointer-events-none">
-                    <div className={`w-12 h-12 rounded-none bg-black/80 border-2 border-white flex items-center justify-center text-white text-base transition-all duration-300 ${
-                      isPaused
-                        ? "opacity-100 scale-100 bg-gold text-black border-black font-extrabold"
-                        : "opacity-0 group-hover:opacity-80 group-hover:scale-105"
-                    }`}>
-                      {isPaused ? "▶" : "⏸"}
+                    <div className="w-12 h-12 rounded-none bg-black/75 border-2 border-white text-white flex items-center justify-center text-base transition-all duration-300 opacity-85 group-hover:opacity-100 group-hover:scale-110 group-hover:bg-gold group-hover:text-black group-hover:border-black font-extrabold shadow-lg">
+                      ▶
                     </div>
                   </div>
 
@@ -288,7 +316,7 @@ export default function VideoReelsCarousel({ videos = [] }) {
                     {/* Action footer */}
                     <div className="pt-2 flex items-center justify-between">
                       <span className="text-[9.5px] text-neutral-300 font-bold uppercase tracking-wider flex items-center gap-1">
-                        <span>{isPaused ? "Tap to Play" : "Tap to Pause"}</span>
+                        <span>Tap to Watch</span>
                       </span>
                       {video.productLink && (
                         <Link
@@ -333,6 +361,93 @@ export default function VideoReelsCarousel({ videos = [] }) {
         </div>
 
       </div>
+
+      {/* Single Clicked Video Fullscreen Modal */}
+      {activeReel && (
+        <div
+          onClick={() => setActiveReel(null)}
+          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-2 sm:p-6 animate-fadeIn"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-[440px] h-[90vh] max-h-[820px] bg-black border-2 border-white/20 shadow-2xl overflow-hidden flex flex-col justify-between"
+          >
+            {activeReel.videoUrl ? (
+              <video
+                ref={modalVideoRef}
+                src={formatImageUrl(activeReel.videoUrl)}
+                poster={formatImageUrl(activeReel.thumbnailUrl) || undefined}
+                autoPlay
+                loop
+                controls
+                playsInline
+                muted={modalMuted}
+                className="w-full h-full object-contain bg-black"
+              />
+            ) : activeReel.thumbnailUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={formatImageUrl(activeReel.thumbnailUrl)}
+                alt={activeReel.title}
+                className="w-full h-full object-contain bg-black"
+              />
+            ) : null}
+
+            {/* Top Floating Controls */}
+            <div className="absolute top-3 inset-x-3 z-20 flex items-center justify-between pointer-events-none">
+              <span className="inline-flex items-center gap-1.5 bg-black/80 text-white border border-white/30 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-widest pointer-events-auto">
+                <span className="w-1.5 h-1.5 bg-red-500 animate-pulse" />
+                <span>{activeReel.badge || "4K REEL"}</span>
+              </span>
+
+              <div className="flex items-center gap-2 pointer-events-auto">
+                <button
+                  type="button"
+                  onClick={toggleModalMute}
+                  className="w-9 h-9 bg-black/80 border border-white/30 text-white hover:bg-gold hover:text-black hover:border-gold flex items-center justify-center text-sm transition-colors cursor-pointer"
+                  aria-label={modalMuted ? "Unmute" : "Mute"}
+                >
+                  {modalMuted ? "🔇" : "🔊"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveReel(null)}
+                  className="w-9 h-9 bg-black/80 border border-white/30 text-white hover:bg-gold hover:text-black hover:border-gold flex items-center justify-center text-base font-extrabold transition-colors cursor-pointer"
+                  aria-label="Close Fullscreen Video"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            {/* Bottom Title & Shop Bar */}
+            {(activeReel.title || activeReel.productLink) && (
+              <div className="bg-gradient-to-t from-black via-black/90 to-black/60 px-4 py-3 border-t border-white/15 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  {activeReel.tagline && (
+                    <p className="text-[10px] text-amber-400 font-extrabold uppercase tracking-widest truncate">
+                      {activeReel.tagline}
+                    </p>
+                  )}
+                  <h3 className="text-xs sm:text-sm font-extrabold text-white uppercase truncate">
+                    {activeReel.title}
+                  </h3>
+                </div>
+                {activeReel.productLink && (
+                  <Link
+                    href={activeReel.productLink}
+                    onClick={() => setActiveReel(null)}
+                    className="flex-shrink-0 inline-flex items-center gap-1.5 bg-white text-black hover:bg-gold hover:text-black px-3.5 py-2 text-[10px] font-extrabold uppercase tracking-widest transition-colors border border-black"
+                  >
+                    <span>Shop</span>
+                    <span>→</span>
+                  </Link>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }
