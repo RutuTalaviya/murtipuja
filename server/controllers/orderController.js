@@ -103,7 +103,7 @@ async function sendOrderStatusWhatsApp(order, newStatus) {
 
 /**
  * Automated WhatsApp Notification for Return / Exchange Lifecycle
- * Template: return_update ({{1}}: Name, {{2}}: OrderID, {{3}}: RequestType, {{4}}: StatusNote, {{5}}: ReturnTrackUrl)
+ * Template: return_status_update ({{1}}: Name, {{2}}: OrderID, {{3}}: RequestType, {{4}}: StatusNote, {{5}}: ReturnTrackUrl)
  */
 async function sendReturnWhatsApp(order, statusNote) {
   try {
@@ -115,7 +115,7 @@ async function sendReturnWhatsApp(order, statusNote) {
     const clientBaseUrl = (process.env.CLIENT_URL || "https://murtipuja.com").replace(/\/+$/, "");
     const returnTrackUrl = `${clientBaseUrl}/return-and-exchange/track`;
 
-    await sendWhatsAppTemplate(phone, "return_update", [
+    await sendWhatsAppTemplate(phone, "return_status_update", [
       customerName,
       order.orderNumber,
       reqType,
