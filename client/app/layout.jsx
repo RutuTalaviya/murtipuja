@@ -9,6 +9,7 @@ import Footer from "@/components/Footer";
 import CartDrawer from "@/components/CartDrawer";
 import LoginModal from "@/components/LoginModal";
 import ShadedBackground from "@/components/ShadedBackground";
+import FloatingContactButtons from "@/components/FloatingContactButtons";
 
 const spaceGrotesk = Space_Grotesk({
   subsets: ["latin"],
@@ -173,6 +174,7 @@ export default function RootLayout({ children }) {
               <LoginModal />
               <div className="flex-1 bg-transparent">{children}</div>
               <Footer />
+              <FloatingContactButtons />
             </CartProvider>
           </WishlistProvider>
         </AuthProvider>
