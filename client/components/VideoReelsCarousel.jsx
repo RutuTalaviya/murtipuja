@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import Image from "next/image";
 import ImageWithSkeleton from "@/components/ImageWithSkeleton";
@@ -12,17 +13,24 @@ export default function VideoReelsCarousel({ videos = [] }) {
   const [canScrollRight, setCanScrollRight] = useState(true);
   const [scrollProgress, setScrollProgress] = useState(0);
 
-  // Muted states for each video (default: muted for silent autoplay compliance)
+  // Muted & playing states for each video card
   const [mutedStates, setMutedStates] = useState({});
+  const [playingStates, setPlayingStates] = useState({});
   // Fullscreen single-video modal state
   const [activeReel, setActiveReel] = useState(null);
   const [modalMuted, setModalMuted] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const modalVideoRef = useRef(null);
+  const manualPauseRef = useRef({});
 
   const videoList = Array.isArray(videos) && videos.length > 0 ? videos : [];
 
   // Ref map to manage video elements
   const videoElementsRef = useRef({});
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Handle Escape key & background video pause when single reel fullscreen is open
   useEffect(() => {
@@ -42,7 +50,7 @@ export default function VideoReelsCarousel({ videos = [] }) {
     };
   }, [activeReel]);
 
-  // Intelligent IntersectionObserver to play ONLY in-view videos (60fps mobile scrolling)
+  // Intelligent IntersectionObserver to play ONLY in-view videos (respecting manual stop)
   useEffect(() => {
     if (typeof window === "undefined" || !("IntersectionObserver" in window)) return;
 
@@ -50,7 +58,9 @@ export default function VideoReelsCarousel({ videos = [] }) {
       (entries) => {
         entries.forEach((entry) => {
           const videoEl = entry.target;
+          const vidId = videoEl.dataset.videoId;
           if (entry.isIntersecting && entry.intersectionRatio >= 0.5) {
+            if (vidId && manualPauseRef.current[vidId]) return;
             videoEl.play().catch(() => {
               videoEl.muted = true;
               videoEl.play().catch(() => {});
@@ -125,6 +135,24 @@ export default function VideoReelsCarousel({ videos = [] }) {
         [videoId]: nextState,
       };
     });
+  };
+
+  const togglePlayPause = (e, videoId) => {
+    e.stopPropagation();
+    const el = videoElementsRef.current[videoId];
+    if (!el) return;
+    if (el.paused) {
+      manualPauseRef.current[videoId] = false;
+      el.play().catch(() => {
+        el.muted = true;
+        el.play().catch(() => {});
+      });
+      setPlayingStates((prev) => ({ ...prev, [videoId]: true }));
+    } else {
+      manualPauseRef.current[videoId] = true;
+      el.pause();
+      setPlayingStates((prev) => ({ ...prev, [videoId]: false }));
+    }
   };
 
   const openFullscreenReel = (video) => {
@@ -240,11 +268,13 @@ export default function VideoReelsCarousel({ videos = [] }) {
             }}
           >
             {videoList.map((video, idx) => {
-              const isUnmuted = Boolean(mutedStates[video._id]);
+              const vidKey = video._id || `vid_${idx}`;
+              const isUnmuted = Boolean(mutedStates[vidKey]);
+              const isPlaying = Boolean(playingStates[vidKey]);
 
               return (
                 <div
-                  key={video._id || idx}
+                  key={vidKey}
                   style={{ scrollSnapAlign: "start" }}
                   onClick={() => openFullscreenReel(video)}
                   className="reel-card group relative w-[250px] sm:w-[280px] md:w-[310px] aspect-[9/16] flex-shrink-0 rounded-none overflow-hidden bg-neutral-950 border-2 border-black cursor-pointer transition-all duration-300 hover:-translate-y-1.5 shadow-sm"
@@ -254,14 +284,17 @@ export default function VideoReelsCarousel({ videos = [] }) {
                     {video.videoUrl ? (
                       <video
                         ref={(el) => {
-                          if (el) videoElementsRef.current[video._id] = el;
+                          if (el) videoElementsRef.current[vidKey] = el;
                         }}
+                        data-video-id={vidKey}
                         src={formatImageUrl(video.videoUrl)}
                         poster={formatImageUrl(video.thumbnailUrl) || undefined}
                         loop
                         muted={!isUnmuted}
                         playsInline
                         preload="metadata"
+                        onPlay={() => setPlayingStates((prev) => ({ ...prev, [vidKey]: true }))}
+                        onPause={() => setPlayingStates((prev) => ({ ...prev, [vidKey]: false }))}
                         className="w-full h-full object-cover rounded-none transition-transform duration-700 group-hover:scale-105"
                       />
                     ) : video.thumbnailUrl ? (
@@ -287,7 +320,7 @@ export default function VideoReelsCarousel({ videos = [] }) {
                     {/* Mute/Unmute toggle (Sharp Edge - Orange Hover) */}
                     <button
                       type="button"
-                      onClick={(e) => toggleMute(e, video._id)}
+                      onClick={(e) => toggleMute(e, vidKey)}
                       className="w-8 h-8 rounded-none bg-black/80 border border-white/30 text-white flex items-center justify-center text-xs hover:bg-gold hover:text-black hover:border-gold transition-colors cursor-pointer"
                       title={isUnmuted ? "Mute" : "Unmute audio"}
                     >
@@ -295,12 +328,33 @@ export default function VideoReelsCarousel({ videos = [] }) {
                     </button>
                   </div>
 
-                  {/* Center Fullscreen Play Button Indicator (Orange Hover) */}
-                  <div className="absolute inset-0 flex items-center justify-center z-10 pointer-events-none">
-                    <div className="w-12 h-12 rounded-none bg-black/75 border-2 border-white text-white flex items-center justify-center text-base transition-all duration-300 opacity-85 group-hover:opacity-100 group-hover:scale-110 group-hover:bg-gold group-hover:text-black group-hover:border-black font-extrabold shadow-lg">
-                      ▶
+                  {/* Center Interactive Start / Stop (Play / Pause) Button — Only toggles Play/Pause */}
+                  {video.videoUrl && (
+                    <div className="absolute inset-0 flex items-center justify-center z-10 pointer-events-none">
+                      <button
+                        type="button"
+                        onClick={(e) => togglePlayPause(e, vidKey)}
+                        aria-label={isPlaying ? "Pause video" : "Play video"}
+                        title={isPlaying ? "Stop / Pause Video" : "Start / Play Video"}
+                        className={`pointer-events-auto w-12 h-12 rounded-none border-2 flex items-center justify-center transition-all duration-200 cursor-pointer shadow-lg ${
+                          isPlaying
+                            ? "bg-black/75 border-white text-white opacity-0 group-hover:opacity-100 hover:bg-gold hover:text-black hover:border-black"
+                            : "bg-gold border-black text-black opacity-100 hover:bg-gold-light hover:scale-105"
+                        }`}
+                      >
+                        {isPlaying ? (
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <rect x="6" y="4" width="4" height="16" />
+                            <rect x="14" y="4" width="4" height="16" />
+                          </svg>
+                        ) : (
+                          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" className="ml-0.5" aria-hidden="true">
+                            <path d="M8 5v14l11-7z" />
+                          </svg>
+                        )}
+                      </button>
                     </div>
-                  </div>
+                  )}
 
                   {/* Bottom Information */}
                   <div className="absolute bottom-3.5 inset-x-3.5 z-10 space-y-1.5">
@@ -316,7 +370,7 @@ export default function VideoReelsCarousel({ videos = [] }) {
                     {/* Action footer */}
                     <div className="pt-2 flex items-center justify-between">
                       <span className="text-[9.5px] text-neutral-300 font-bold uppercase tracking-wider flex items-center gap-1">
-                        <span>Tap to Watch</span>
+                        <span>Tap Video for Fullscreen</span>
                       </span>
                       {video.productLink && (
                         <Link
@@ -362,45 +416,24 @@ export default function VideoReelsCarousel({ videos = [] }) {
 
       </div>
 
-      {/* Single Clicked Video Fullscreen Modal */}
-      {activeReel && (
+      {/* Single Clicked Video Fullscreen Modal (Portaled to document.body for true viewport centering) */}
+      {mounted && activeReel && createPortal(
         <div
           onClick={() => setActiveReel(null)}
-          className="fixed inset-0 z-50 bg-black/95 backdrop-blur-md flex items-center justify-center p-2 sm:p-6 animate-fadeIn"
+          className="fixed inset-0 z-[9999] bg-black/95 backdrop-blur-md flex items-center justify-center p-3 sm:p-6 animate-fadeIn font-display"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-[440px] h-[90vh] max-h-[820px] bg-black border-2 border-white/20 shadow-2xl overflow-hidden flex flex-col justify-between"
+            className="relative w-full max-w-[500px] h-[92vh] max-h-[860px] flex flex-col items-center justify-center gap-3"
           >
-            {activeReel.videoUrl ? (
-              <video
-                ref={modalVideoRef}
-                src={formatImageUrl(activeReel.videoUrl)}
-                poster={formatImageUrl(activeReel.thumbnailUrl) || undefined}
-                autoPlay
-                loop
-                controls
-                playsInline
-                muted={modalMuted}
-                className="w-full h-full object-contain bg-black"
-              />
-            ) : activeReel.thumbnailUrl ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
-                src={formatImageUrl(activeReel.thumbnailUrl)}
-                alt={activeReel.title}
-                className="w-full h-full object-contain bg-black"
-              />
-            ) : null}
-
-            {/* Top Floating Controls */}
-            <div className="absolute top-3 inset-x-3 z-20 flex items-center justify-between pointer-events-none">
-              <span className="inline-flex items-center gap-1.5 bg-black/80 text-white border border-white/30 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-widest pointer-events-auto">
+            {/* Top Bar */}
+            <div className="w-full flex items-center justify-between shrink-0">
+              <span className="inline-flex items-center gap-1.5 bg-black/80 text-white border border-white/30 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-widest">
                 <span className="w-1.5 h-1.5 bg-red-500 animate-pulse" />
                 <span>{activeReel.badge || "4K REEL"}</span>
               </span>
 
-              <div className="flex items-center gap-2 pointer-events-auto">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={toggleModalMute}
@@ -420,9 +453,33 @@ export default function VideoReelsCarousel({ videos = [] }) {
               </div>
             </div>
 
+            {/* Perfectly Centered Video Frame */}
+            <div className="flex-1 min-h-0 w-full flex items-center justify-center bg-black border-2 border-white/20 shadow-2xl overflow-hidden">
+              {activeReel.videoUrl ? (
+                <video
+                  ref={modalVideoRef}
+                  src={formatImageUrl(activeReel.videoUrl)}
+                  poster={formatImageUrl(activeReel.thumbnailUrl) || undefined}
+                  autoPlay
+                  loop
+                  controls
+                  playsInline
+                  muted={modalMuted}
+                  className="max-w-full max-h-full w-auto h-auto mx-auto object-contain bg-black"
+                />
+              ) : activeReel.thumbnailUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={formatImageUrl(activeReel.thumbnailUrl)}
+                  alt={activeReel.title}
+                  className="max-w-full max-h-full w-auto h-auto mx-auto object-contain bg-black"
+                />
+              ) : null}
+            </div>
+
             {/* Bottom Title & Shop Bar */}
             {(activeReel.title || activeReel.productLink) && (
-              <div className="bg-gradient-to-t from-black via-black/90 to-black/60 px-4 py-3 border-t border-white/15 flex items-center justify-between gap-3">
+              <div className="w-full shrink-0 bg-neutral-950/95 px-4 py-3 border border-white/20 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   {activeReel.tagline && (
                     <p className="text-[10px] text-amber-400 font-extrabold uppercase tracking-widest truncate">
@@ -446,7 +503,8 @@ export default function VideoReelsCarousel({ videos = [] }) {
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </section>
   );
