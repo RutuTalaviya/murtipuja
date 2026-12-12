@@ -235,20 +235,20 @@ export default async function HomePage() {
 
       {/* 7. Full-Width Trust Strip */}
       <section className="w-full bg-white py-10 px-6 sm:px-12 md:px-16 border-b border-stone-200">
-        <div className="w-full grid grid-cols-2 md:grid-cols-4 gap-6 text-center divide-y md:divide-y-0 md:divide-x divide-stone-200">
-          <div className="pt-4 md:pt-0">
+        <div className="w-full grid grid-cols-2 md:grid-cols-4 gap-6 text-center md:divide-x divide-stone-200">
+          <div>
             <p className="text-neutral-900 text-base sm:text-lg font-extrabold uppercase tracking-wider">🔬 0.1 MM LAYER</p>
             <p className="text-[11px] text-stone-500 uppercase tracking-widest font-bold mt-1">Surgical 3D Precision</p>
           </div>
-          <div className="pt-4 md:pt-0">
+          <div>
             <p className="text-neutral-900 text-base sm:text-lg font-extrabold uppercase tracking-wider">⚡ 48-HR DISPATCH</p>
             <p className="text-[11px] text-stone-500 uppercase tracking-widest font-bold mt-1">Priority Logistics</p>
           </div>
-          <div className="pt-4 md:pt-0">
+          <div className="pt-6 border-t border-stone-200 md:pt-0 md:border-t-0">
             <p className="text-neutral-900 text-base sm:text-lg font-extrabold uppercase tracking-wider">📦 INSURED TRANSIT</p>
             <p className="text-[11px] text-stone-500 uppercase tracking-widest font-bold mt-1">Zero Breakage Guarantee</p>
           </div>
-          <div className="pt-4 md:pt-0">
+          <div className="pt-6 border-t border-stone-200 md:pt-0 md:border-t-0">
             <p className="text-neutral-900 text-base sm:text-lg font-extrabold uppercase tracking-wider">🛡️ 7-DAY RETURN</p>
             <p className="text-[11px] text-stone-500 uppercase tracking-widest font-bold mt-1">Hassle-Free Replacements</p>
           </div>
