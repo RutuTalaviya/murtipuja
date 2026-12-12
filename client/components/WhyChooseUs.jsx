@@ -96,17 +96,7 @@ export default function WhyChooseUs({ brandName = "MurtiPuja" }) {
   ];
 
   return (
-    <section
-      className="relative w-full py-12 sm:py-16 md:py-20 border-t-2 border-stone-200 overflow-hidden"
-      style={{
-        backgroundColor: "#FBF1D4",
-        backgroundImage: `
-          linear-gradient(180deg, rgba(255, 250, 236, 0.72) 0%, rgba(250, 234, 191, 0.85) 100%),
-          repeating-linear-gradient(45deg, transparent 0px, transparent 38px, rgba(193, 146, 48, 0.11) 38px, rgba(193, 146, 48, 0.11) 39px),
-          repeating-linear-gradient(-45deg, transparent 0px, transparent 38px, rgba(193, 146, 48, 0.11) 38px, rgba(193, 146, 48, 0.11) 39px)
-        `,
-      }}
-    >
+    <section className="relative w-full py-12 sm:py-16 md:py-20 bg-white border-t-2 border-stone-200 overflow-hidden">
       <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Decorative Header with Gold Lines & Diamonds */}
         <div className="flex items-center justify-center gap-3 sm:gap-5 mb-10 sm:mb-14">
